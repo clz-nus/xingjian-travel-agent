@@ -1,0 +1,29 @@
+{
+  "name": "travel-agent",
+  "private": true,
+  "version": "0.28.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test:ui": "node scripts/check-ui.mjs && node scripts/check-flexible-ui.mjs && node scripts/check-lifecycle-ui.mjs && node scripts/check-api-errors.mjs",
+    "test:browser": "node scripts/check-workspace-browser.mjs",
+    "test:city": "node scripts/check-city-browser.mjs",
+    "test:audit": "npm run test:ui && node scripts/check-system-audit-browser.mjs && node scripts/check-workspace-browser.mjs && node scripts/check-comparison-edit-browser.mjs && node scripts/check-map-focus-browser.mjs && node scripts/check-traffic-date-browser.mjs && node scripts/check-web-research-browser.mjs && node scripts/check-feedback-browser.mjs && node scripts/check-destination-browser.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^26.1.0",
+    "typescript": "~5.7.3",
+    "vite": "^6.0.0"
+  }
+}

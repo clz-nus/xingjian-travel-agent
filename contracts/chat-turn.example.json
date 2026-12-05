@@ -1,0 +1,12 @@
+{
+  "client_request_id": "example-request-001",
+  "expected_revision": 2,
+  "text": "请在这个地点附近找一家适合午餐并能休息的餐厅，尽量少走路。",
+  "references": [
+    {
+      "kind": "place",
+      "ref_id": "place_demo_001",
+      "snapshot_id": "snapshot_demo_001"
+    }
+  ]
+}

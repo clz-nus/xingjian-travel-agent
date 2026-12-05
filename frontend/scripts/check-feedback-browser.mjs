@@ -1,0 +1,33 @@
+import {chromium,expect} from '@playwright/test';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+const out=resolve(import.meta.dirname,'../../data/qa26');mkdirSync(out,{recursive:true});
+let state=JSON.parse(readFileSync(resolve(import.meta.dirname,'fixtures/comparison.json'),'utf8'));state.mode='demo';state.onboarding_completed=true;state.active_day=2;
+state.visit_recommendations=[];state.meal_result_ids=[];state.meal_suggestions=[];state.place_comparison=null;
+state.messages=[{id:'u-query',role:'user',text:'第三天不用游览，直接回去，哪班动车好？'},{id:'a-answer',role:'assistant',text:'可以先比较返程车次和各站接驳，选定后再应用。'},{id:'notice',role:'assistant',kind:'day_feedback',engine:'日程评价',day:1,severity:'overloaded',text:'第1天的已定行程已修改，负荷偏高，建议减少游玩点。'}];
+const errors=[];const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROME_PATH,headless:true});
+const page=await browser.newPage({viewport:{width:1512,height:1050}});page.on('pageerror',e=>errors.push(e.message));
+await page.addInitScript(()=>{window.EventSource=class{constructor(){this.handlers={};window.feedbackStream=this}addEventListener(n,fn){this.handlers[n]=fn}close(){}emit(type,payload){this.handlers.update?.({data:JSON.stringify({event_id:crypto.randomUUID(),type,payload})})}}});
+await page.route('**/api/v1/**',async route=>{const path=new URL(route.request().url()).pathname;let data=state;if(path.endsWith('/capabilities'))data={app:'travel-agent',ui_protocol:11,storage_id:'feedback26',default_mode:'demo',map_configured:false,model_configured:true};else if(path.endsWith('/conversations')&&route.request().method()==='GET')data={sessions:[]};else if(path.endsWith('/archives'))data={archives:[]};else if(path.endsWith('/turns'))data={turn_id:'return-turn'};else if(path.endsWith('/active-day'))data={...state,revision:state.revision+1,active_day:route.request().postDataJSON().day};await route.fulfill({json:data})});
+try{
+ await page.goto('http://127.0.0.1:8000/');
+ await expect(page.locator('.chat-panel .day-load')).toHaveCount(0);
+ await expect(page.locator('.schedule-feedback.warning')).toHaveCount(1);
+ await expect(page.locator('.message.assistant')).toHaveCount(1);
+ const colours=await page.evaluate(()=>({notice:getComputedStyle(document.querySelector('.schedule-feedback')).backgroundColor,answer:getComputedStyle(document.querySelector('.message.assistant')).backgroundColor}));if(colours.notice===colours.answer)throw Error('Feedback not visually separated');
+ await page.getByRole('textbox',{name:'出行需求'}).fill('第三天哪班动车合适，从哪个站更近？');await page.getByRole('button',{name:'发送消息'}).click();
+ await expect.poll(()=>page.evaluate(()=>!!window.feedbackStream)).toBe(true);
+ await page.evaluate(()=>window.feedbackStream.emit('recommendations.preview',{active_day:1,visit_recommendations:[{day:1,choices:[]}],places:[]}));
+ await expect(page.locator('.work-head h1')).toHaveText('地图规划');
+ const next=structuredClone(state);next.revision++;next.messages.push({id:'u2',role:'user',text:'第三天哪班动车合适，从哪个站更近？'},{id:'a2',role:'assistant',text:'返程车次和接驳在交通页比较，尚未应用。',views:[{page:'transport',day:2,label:'查看交通'},{page:'nearby',day:1,label:'查看推荐'}]});
+ await page.evaluate(s=>{window.feedbackStream.emit('itinerary.committed',{state:s});window.feedbackStream.emit('workspace.navigate',{page:'transport',phase:'committed'});window.feedbackStream.emit('turn.completed',{revision:s.revision})},next);
+ await expect(page.locator('.work-head h1')).toHaveText('交通安排');await expect(page.locator('.visit-suggestion-card')).toHaveCount(0);await expect(page.locator('.schedule-feedback')).toHaveCount(1);await expect(page.locator('.message.assistant')).toHaveCount(2);
+ await page.screenshot({path:resolve(out,'feedback-desktop.png'),fullPage:true});
+ state=next;
+ await page.getByRole('button',{name:'第 1 天 · 查看推荐'}).click();
+ await expect(page.locator('.work-head h1')).toHaveText('周边推荐');
+ await expect(page.locator('.day-bar button.active')).toContainText('第 1 天');
+ await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'询问助手',exact:true}).click();await page.locator('.schedule-feedback').scrollIntoViewIfNeeded();await page.screenshot({path:resolve(out,'feedback-mobile.png'),fullPage:true});
+ if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+2))throw Error('Mobile overflow');if(errors.length)throw Error(errors.join('\n'));
+ writeFileSync(resolve(out,'browser-report.json'),JSON.stringify({passed:true,errors,colours,checks:['separate-feedback-card','distinct-warning-colour','no-permanent-chat-load-card','return-transport-page','no-charger-recommendations','no-repeated-feedback-after-query','mobile']},null,2));console.log('TRANSPORT-ONLY / CHANGE-ONLY FEEDBACK CARDS: PASS');
+}finally{await browser.close()}

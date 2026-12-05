@@ -1,0 +1,61 @@
+import {chromium,expect} from '@playwright/test';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+const out=resolve(import.meta.dirname,'../../data/qa24');mkdirSync(out,{recursive:true});
+let state=JSON.parse(readFileSync(resolve(import.meta.dirname,'fixtures/comparison.json'),'utf8'));state.mode='demo';state.onboarding_completed=true;state.trip_brief.days=14;
+const errors=[],checks=[];const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROME_PATH,headless:true});
+const page=await browser.newPage({viewport:{width:1512,height:1050}});page.on('pageerror',e=>errors.push(e.message));
+await page.addInitScript(()=>{window.EventSource=class{constructor(){this.handlers={};window.auditStream=this}addEventListener(n,fn){this.handlers[n]=fn}close(){}emit(type,payload){this.handlers.update?.({data:JSON.stringify({event_id:crypto.randomUUID(),type,payload})})}}});
+await page.route('**/api/v1/**',async route=>{
+ const req=route.request(),path=new URL(req.url()).pathname;let data=state;
+ if(path.endsWith('/capabilities'))data={app:'travel-agent',ui_protocol:11,storage_id:'system-audit-24',default_mode:'demo',map_configured:false,model_configured:true};
+ else if(path.endsWith('/conversations')&&req.method()==='GET')data={sessions:[]};
+ else if(path.endsWith('/archives'))data={archives:[]};
+ else if(path.endsWith('/turns'))data={turn_id:'audit-turn'};
+ else if(path.endsWith('/account'))data={profile:{name:'旅行者',home_city:'',bio:'',interests:'',dietary:''},settings:{remember_chat:true,chat_retention_days:0,trip_retention_days:0},configuration:{model:'gpt-4.1-mini',configured:{}},footprints:[]};
+ await route.fulfill({json:data});
+});
+try{
+ await page.goto('http://127.0.0.1:8000/');
+ await page.locator('.inspector-list .place-main').first().click();
+ await expect(page.locator('.inspector-detail')).toBeVisible();await page.goBack();await expect(page.locator('.inspector-list')).toBeVisible();await page.goForward();await expect(page.locator('.inspector-detail')).toBeVisible();await page.goBack();checks.push('map-detail-back-forward');
+ await page.getByRole('button',{name:'行程详情',exact:true}).first().click();
+ await expect(page.locator('.work-head h1')).toHaveText('行程详情');
+ await page.getByRole('button',{name:'周边推荐',exact:true}).click();
+ await page.goBack();await expect(page.locator('.work-head h1')).toHaveText('行程详情');
+ await page.goForward();await expect(page.locator('.work-head h1')).toHaveText('周边推荐');
+ await page.getByRole('button',{name:'返回上一模块'}).click();await expect(page.locator('.work-head h1')).toHaveText('行程详情');checks.push('browser-back-forward-and-module-return');
+ await page.locator('.itinerary-page').evaluate(el=>{el.scrollTop=350});
+ await page.getByRole('button',{name:'交通安排',exact:true}).click();
+ await expect.poll(()=>page.locator('.transport-workspace').evaluate(el=>el.scrollTop)).toBe(0);
+ await page.getByRole('button',{name:'返回上一模块'}).click();await expect(page.locator('.work-head h1')).toHaveText('行程详情');
+ await expect.poll(()=>page.locator('.itinerary-page').evaluate(el=>el.scrollTop)).toBe(350);checks.push('per-page-scroll-return');
+ await page.getByRole('button',{name:'行程设置',exact:true}).click();await expect(page.locator('.settings-dialog')).toBeVisible();await page.keyboard.press('Escape');await expect(page.locator('.settings-dialog')).toHaveCount(0);checks.push('escape-dismiss-settings');
+ const first=page.locator('.itinerary-stop').first();await expect(first).toBeVisible();
+ const pid=state.plan.days.find(d=>d.day===2).stops[0].place_id;
+ await page.getByRole('textbox',{name:'出行需求'}).fill('将这一站停留改为120分钟');await page.getByRole('button',{name:'发送消息'}).click();
+ state=structuredClone(state);state.revision++;state.stop_settings[pid].minutes=120;
+ for(const stop of [...state.plan.stops,...state.plan.days.flatMap(d=>d.stops)])if(stop.place_id===pid)stop.minutes=120;
+ await page.evaluate(s=>{window.auditStream.emit('itinerary.committed',{state:s});window.auditStream.emit('turn.completed',{revision:s.revision})},state);
+ await expect(first.getByRole('spinbutton',{name:'停留分钟'})).toHaveValue('120');checks.push('stop-editor-resync-after-chat-commit');
+ for(const width of [360,390,430]){
+  await page.setViewportSize({width,height:844});
+  await expect(first.locator('.responsive-disclosure')).not.toHaveAttribute('open','');
+  await first.locator('.responsive-disclosure>summary').click();await expect(first.getByRole('spinbutton',{name:'停留分钟'})).toBeVisible();
+  await first.locator('.responsive-disclosure>summary').click();
+  const personal=page.locator('.personal-menu');await expect(personal).not.toHaveAttribute('open','');
+  await personal.locator(':scope>summary').click();await expect(personal.getByRole('button',{name:'我的',exact:true})).toBeVisible();await personal.locator(':scope>summary').click();
+  await page.getByRole('button',{name:'周边推荐',exact:true}).click();
+  const compare=page.locator('.responsive-disclosure').filter({has:page.locator('.place-comparison')});await expect(compare).not.toHaveAttribute('open','');
+  await compare.locator(':scope>summary').click();await expect(page.locator('.place-comparison-grid article').first()).toBeVisible();await compare.locator(':scope>summary').click();
+  if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+2))throw Error('Horizontal overflow at '+width);
+  const head=await page.locator('.work-head').boundingBox();if(head.height>105)throw Error('Crowded mobile header at '+width+': '+head.height);
+  await page.screenshot({path:resolve(out,'mobile-'+width+'.png'),fullPage:true});
+  await page.getByRole('button',{name:'行程详情',exact:true}).first().click();
+  checks.push('compact-layout-'+width);
+ }
+ await page.getByRole('button',{name:'询问助手',exact:true}).click();await expect(page.getByRole('textbox',{name:'出行需求'})).toBeVisible();await page.goBack();await expect(page.locator('.work-area')).not.toHaveClass(/mobile-hidden/);await expect(page.locator('.work-head h1')).toHaveText('行程详情');await page.goForward();await expect(page.getByRole('textbox',{name:'出行需求'})).toBeVisible();await page.keyboard.press('Escape');await expect(page.locator('.work-area')).not.toHaveClass(/mobile-hidden/);checks.push('mobile-chat-browser-back-forward-and-escape');
+ await page.setViewportSize({width:1512,height:1050});await page.screenshot({path:resolve(out,'desktop.png'),fullPage:true});
+ if(errors.length)throw Error(errors.join('\n'));
+ writeFileSync(resolve(out,'browser-report.json'),JSON.stringify({passed:true,checks,errors},null,2));console.log('SYSTEM NAVIGATION / EDIT SYNC / MOBILE DISCLOSURE: PASS');
+}finally{await browser.close()}

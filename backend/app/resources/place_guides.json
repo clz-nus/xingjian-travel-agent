@@ -1,0 +1,41 @@
+[
+  {
+    "city": "深圳",
+    "names": ["深圳人才公园", "人才公园"],
+    "location": [113.946, 22.511],
+    "description": "位于深圳南山后海，以人才文化为主题，将内湖、草坪与人文景观相结合。可在环湖空间散步，也可留意院士林、百杰山和人才书吧等公共文化空间。公园与深圳湾滨海休闲带相连。",
+    "description_source": "南山区政府 / 深圳市城管局资料摘要",
+    "description_url": "https://www.szns.gov.cn/mlns/stns/lc/csgy/content/post_12595660.html",
+    "ticket_price": "免费入园（资料参考，以当日公示为准）",
+    "ticket_source": "去哪儿景点资料，非实时售票报价",
+    "ticket_url": "https://sight.qunar.com/222080694",
+    "guide_title": "公园官方介绍与交通指引",
+    "checked_at": "2026-11-30"
+  },
+  {
+    "city": "深圳",
+    "names": ["深圳湾公园"],
+    "location": [113.972, 22.516],
+    "description": "沿深圳湾海岸延伸的滨海公园，串联多个主题园，与人才公园、沙河休闲带等相接。适合按兴趣选择其中一段海岸步道，而不必一次走完整条滨海带；观海与自然观察可结合当天天气安排。",
+    "description_source": "深圳政府在线资料摘要",
+    "description_url": "https://www.sz.gov.cn/ztfw/gysy/wyw_183970/ywzsk_184570/content/post_12660949.html",
+    "ticket_price": "免费入园（停车、游乐等另计，以当日公示为准）",
+    "ticket_source": "深圳本地宝景点资料，非实时售票报价",
+    "ticket_url": "https://m.bendibao.com/tour/jingdianbao/detail.php?id=20989",
+    "guide_title": "官方开放信息与公园范围",
+    "checked_at": "2026-11-30"
+  },
+  {
+    "city": "深圳",
+    "names": ["莲花山公园", "深圳市莲花山公园"],
+    "location": [114.052, 22.553],
+    "description": "位于深圳市中心北侧的山地公园，因相拥的山头形似莲花得名。园区兼有山林与城市人文景观，可按体力选择园内散步或登高游览。官方页面提供特色景点、开放时段与交通指引。",
+    "description_source": "深圳政府在线公园资料摘要",
+    "description_url": "https://www.sz.gov.cn/szzt2010/gysz/csgy/content/post_10776567.html",
+    "ticket_price": "免费入园（资料参考，以当日公示为准）",
+    "ticket_source": "深圳本地宝游园资料，非实时售票报价",
+    "ticket_url": "https://m.bendibao.com/show490050_5.html",
+    "guide_title": "官方公园介绍与特色景点",
+    "checked_at": "2026-11-30"
+  }
+]

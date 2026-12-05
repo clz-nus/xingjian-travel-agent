@@ -1,0 +1,34 @@
+import {chromium,expect} from '@playwright/test';
+import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+const root=resolve(import.meta.dirname,'../..'),out=resolve(root,'data/qa10'),seed=JSON.parse(readFileSync(resolve(out,'browser-seed.json'),'utf8')),base='http://127.0.0.1:8011';
+const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+await page.addInitScript(seed=>localStorage.setItem('xingjian:ui3:'+seed.storage_id+':active-session',seed.active_id),seed);
+const heading=()=>page.locator('.work-head h1');const state=async()=>await (await page.request.get(base+'/api/v1/conversations/'+seed.active_id)).json();
+try{
+ await page.goto(base);await expect(heading()).toHaveText('地图规划');
+ await page.getByLabel('出行需求').fill('比较从上海到杭州的交通方案');await page.getByRole('button',{name:'发送消息',exact:true}).click();await expect(heading()).toHaveText('交通安排');
+ await page.locator('.arrival-grid article').first().getByRole('button',{name:'应用此方案',exact:true}).waitFor({state:'visible'});await expect(page.getByRole('button',{name:'发送消息',exact:true})).toBeDisabled();
+ await page.screenshot({path:resolve(out,'01-transport-apply.png'),fullPage:true});
+ await page.locator('.arrival-grid article').first().getByRole('button',{name:'应用此方案',exact:true}).click();await expect(heading()).toHaveText('行程详情');await expect(page.locator('.itinerary-stop')).toHaveCount(3);
+ let current=await state();if(!current.stop_ids.includes('visit-keep')||!current.last_applied_transport)throw Error('Applied route not persisted');
+ await page.screenshot({path:resolve(out,'02-applied-itinerary.png'),fullPage:true});
+ await page.getByRole('button',{name:'交通安排',exact:true}).click();await page.locator('.arrival-grid article').nth(1).getByRole('button',{name:'讨论这个方案',exact:true}).click();await expect(page.getByLabel('出行需求')).not.toHaveValue('');
+ await page.getByLabel('出行需求').fill('应用这个方案');await page.getByRole('button',{name:'发送消息',exact:true}).click();await expect(heading()).toHaveText('行程详情');
+ await expect(page.locator('.itinerary-stop')).toHaveCount(1);current=await state();if(current.last_applied_transport.label!=='驾车 / 打车')throw Error('Chat did not apply the discussed option');
+ await page.screenshot({path:resolve(out,'03-chat-applied.png'),fullPage:true});
+ const typography=await page.locator('.top-actions').evaluate(el=>[...el.querySelectorAll(':scope>button,:scope>select,:scope>.export-menu>summary')].map(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);return {height:r.height,y:r.y,font:c.fontFamily,size:c.fontSize,weight:c.fontWeight}}));
+ const wrapper=await page.locator('.top-actions>.export-menu').boundingBox();if(Math.abs(wrapper.height-typography[1].height)>1)throw Error('Export wrapper adds extra height');
+ if(new Set(typography.map(t=>t.height)).size!==1||new Set(typography.map(t=>t.size)).size!==1)throw Error('Top actions are inconsistent '+JSON.stringify(typography));
+ await page.getByRole('button',{name:'我的行程',exact:true}).click();const old=page.locator('.personal-trip-list article').filter({hasText:'苏州旅行计划'}).first();await old.getByRole('button',{name:'删除行程 苏州',exact:true}).click();await page.getByRole('alertdialog',{name:'确认删除行程'}).getByRole('button',{name:'取消',exact:true}).click();
+ if((await page.request.get(base+'/api/v1/conversations/'+seed.other_id)).status()!==200)throw Error('Cancel deleted a trip');
+ await old.getByRole('button',{name:'删除行程 苏州',exact:true}).click();await page.screenshot({path:resolve(out,'04-delete-confirmation.png')});await page.getByRole('alertdialog').getByRole('button',{name:'确认删除',exact:true}).click();await expect(old).toHaveCount(0);
+ if((await page.request.get(base+'/api/v1/conversations/'+seed.other_id)).status()!==404)throw Error('Deleted history still readable');
+ await page.getByRole('button',{name:'关闭我的空间',exact:true}).click();await page.getByRole('button',{name:'收藏',exact:true}).click();await page.locator('.personal-trip-list article').filter({hasText:'界面测试收藏'}).getByRole('button',{name:'移除收藏 界面测试收藏',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'确认删除',exact:true}).click();await expect(page.locator('.personal-trip-list article')).toHaveCount(0);
+ await page.getByRole('button',{name:'关闭我的空间',exact:true}).click();await page.setViewportSize({width:390,height:844});await page.screenshot({path:resolve(out,'05-mobile-workflow.png'),fullPage:true});
+ const width=await page.evaluate(()=>({body:document.body.scrollWidth,viewport:innerWidth,brandRight:document.querySelector('.topbar .brand').getBoundingClientRect().right,actionsLeft:document.querySelector('.top-actions').getBoundingClientRect().left}));if(width.brandRight>width.actionsLeft+1)throw Error('Toolbar overlaps brand '+JSON.stringify(width));if(width.body>width.viewport+2)throw Error('Mobile overflow');
+ await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'我的行程',exact:true}).click();const active=page.locator('.personal-trip-list article').filter({hasText:'杭州旅行计划'}).first();await active.getByRole('button',{name:'删除行程 杭州',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'确认删除',exact:true}).click();await page.locator('.survey-dialog').waitFor();
+ if((await page.request.get(base+'/api/v1/conversations/'+seed.active_id)).status()!==404)throw Error('Current trip not removed');
+ if(errors.length)throw Error(errors.join('\n'));
+ writeFileSync(resolve(out,'workflow-browser-report.json'),JSON.stringify({errors,typography,width,checks:['query-navigation','button-apply-persists-route','apply-returns-itinerary','discussed-choice-chat-apply','replacement-preserves-visits','cancel-delete','delete-history','remove-favorite','delete-active-starts-blank','consistent-actions','mobile']},null,2));console.log('REAL BACKEND WORKFLOW BROWSER: PASS');
+}catch(e){await page.screenshot({path:resolve(out,'workflow-failure.png'),fullPage:true});throw e}finally{await browser.close()}

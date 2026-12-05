@@ -1,0 +1,4 @@
+﻿import {Download,FileText,FileJson,FileDown,ChevronDown} from 'lucide-react';
+export function ExportMenu({id,revision}:{id:string;revision:number}){
+ return <details className="export-menu export-polished"><summary><Download size={16}/><span className="export-label-desktop">导出行程</span><span className="export-label-mobile">导出</span><ChevronDown size={13}/></summary><div className="export-options"><header><b>带上这份旅行计划</b><small>导出当前已保存的安排</small></header>{[{type:'pdf',name:'PDF 文档',desc:'适合打印与分享',icon:FileDown},{type:'text',name:'纯文本 TXT',desc:'轻松复制到备忘录',icon:FileText},{type:'markdown',name:'Markdown',desc:'方便继续编辑',icon:FileText},{type:'json',name:'JSON 数据',desc:'保留完整结构',icon:FileJson}].map(f=><a key={f.type} href={'/api/v1/conversations/'+id+'/export?format='+f.type+'&revision='+revision}><f.icon size={21}/><span><b>{f.name}</b><small>{f.desc}</small></span></a>)}</div></details>
+}

@@ -1,0 +1,10 @@
+﻿import {useEffect,useState} from 'react';
+import {ArrowLeft,X,MapPin,Clock,Download} from 'lucide-react';
+import {request,normalizeSession,Session} from './types';
+import {isAdministrative,timeLabel} from './visiblePlan';
+export function SavedTripPreview({id,onClose}:{id:string;onClose:()=>void}){
+ const [trip,setTrip]=useState<Session|null>(null),[title,setTitle]=useState(''),[day,setDay]=useState(1),[error,setError]=useState('');
+ useEffect(()=>{let active=true;request('/archives/'+id).then(r=>{if(active){setTrip(normalizeSession(r.state));setTitle(r.title)}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[id]);
+ const daily=trip?.plan?.days?.find(d=>d.day===day),stops=(daily?.stops||trip?.plan?.stops||[]).filter(s=>!isAdministrative(trip?.place_archive[s.place_id]));
+ return <div className="modal-backdrop"><section className="saved-preview" role="dialog" aria-label="查看往期行程"><header><button aria-label="返回我的行程" onClick={onClose}><ArrowLeft size={18}/></button><div><span className="eyebrow">SAVED JOURNEY</span><h2>{title||'查看行程'}</h2></div><button aria-label="关闭行程查看" onClick={onClose}><X size={19}/></button></header>{error&&<p role="alert">{error}</p>}{trip?<><p className="quiet-hint"><MapPin size={14}/>{trip.profile.city} · {trip.profile.date||'日期未填写'} · 收藏快照，仅查看，不会新建或更改当前行程</p><nav className="saved-day-tabs">{Array.from({length:trip.trip_brief.days},(_,i)=><button className={day===i+1?'active':''} onClick={()=>setDay(i+1)} key={i}>第 {i+1} 天</button>)}</nav><div className="saved-stops">{stops.map((stop,i)=>{const p=trip.place_archive[stop.place_id];return <article key={stop.place_id}><span>{i+1}</span><div><h3>{p?.name||'地点'}</h3><p><Clock size={13}/>{timeLabel(stop.arrival,stop.arrival_day_offset)}–{timeLabel(stop.departure,stop.departure_day_offset)} · {stop.minutes} 分钟</p><small>{p?.address}</small></div></article>})}{!stops.length&&<p>这一日尚未安排具体节点。</p>}</div><footer>{['pdf','text','markdown','json'].map(format=><a key={format} href={'/api/v1/archives/'+id+'/export?format='+format}><Download size={13}/>{format==='text'?'TXT':format.toUpperCase()}</a>)}</footer></>:!error&&<p>正在读取原行程…</p>}</section></div>
+}

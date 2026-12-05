@@ -1,0 +1,52 @@
+import {chromium,expect} from '@playwright/test';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+const out=resolve(import.meta.dirname,'../../data/qa23');mkdirSync(out,{recursive:true});
+let state=JSON.parse(readFileSync(resolve(import.meta.dirname,'fixtures/web-research.json'),'utf8'));state.mode='demo';state.onboarding_completed=true;
+let account={profile:{name:'旅行者',home_city:'',bio:'',interests:'',dietary:''},settings:{remember_chat:true,chat_retention_days:0,trip_retention_days:0},configuration:{model:'gpt-4.1-mini',configured:{},web_search:{provider:'tavily',configured:false}},footprints:[]};
+const errors=[],posts=[];const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROME_PATH,headless:true});
+const page=await browser.newPage({viewport:{width:1512,height:1050}});page.on('pageerror',e=>errors.push(e.message));
+await page.route('**/api/v1/**',async route=>{
+ const req=route.request(),path=new URL(req.url()).pathname;let data=state;
+ if(req.method()==='POST')posts.push({path,body:req.postDataJSON()});
+ if(path.endsWith('/capabilities'))data={app:'travel-agent',ui_protocol:11,storage_id:'web-research-qa23',default_mode:'demo',map_configured:false,model_configured:true};
+ else if(path.endsWith('/conversations')&&req.method()==='GET')data={sessions:[]};
+ else if(path.endsWith('/archives'))data={archives:[]};
+ else if(path.endsWith('/account')){if(req.method()==='POST')account={...account,profile:req.postDataJSON().profile,settings:req.postDataJSON().settings,configuration:{...account.configuration,configured:{TAVILY_API_KEY:true},web_search:{provider:'tavily',configured:true}}};data=account}
+ await route.fulfill({json:data});
+});
+try{
+ await page.goto('http://127.0.0.1:8000/');
+ await expect(page.locator('.web-sources')).toHaveCount(1);
+ await page.locator('.web-sources summary').click();
+ await expect(page.locator('.web-sources a')).toHaveAttribute('href','https://example.org/culture');
+ await expect(page.locator('.web-sources a')).toHaveAttribute('rel','noopener noreferrer');
+ await page.getByRole('button',{name:'周边推荐',exact:true}).click();
+ await expect(page.locator('.knowledge-grid article')).toHaveCount(1);
+ await expect(page.locator('.knowledge-grid')).toContainText('潮味蚝烙小馆');
+ await expect(page.locator('.knowledge-grid')).not.toContainText('普通咖啡店');
+ await expect(page.locator('.recommendation-grid')).toHaveCount(0);
+ const photo=await page.locator('.knowledge-place .poi-photo').boundingBox();if(!photo||photo.width<70||photo.height<70)throw Error('Related place image placeholder collapsed');
+ await page.screenshot({path:resolve(out,'web-related-desktop.png'),fullPage:true});
+ await page.getByRole('button',{name:'选择加入位置',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'选择加入位置'})).toBeVisible();
+ await page.getByRole('button',{name:'取消',exact:true}).click();
+ if(posts.some(r=>r.path.endsWith('/insert-stop')))throw Error('Viewing research automatically selected a stop');
+ await page.setViewportSize({width:390,height:844});
+ await expect(page.locator('.knowledge-grid article')).toHaveCount(1);
+ await page.locator('.responsive-disclosure>summary').filter({hasText:'话题相关的周边地点'}).click();
+ await page.locator('.knowledge-grid article').first().scrollIntoViewIfNeeded();
+ await page.screenshot({path:resolve(out,'web-related-mobile.png'),fullPage:true});
+ if(await page.evaluate(()=>document.body.scrollWidth>innerWidth+2))throw Error('Mobile overflow');
+ await page.setViewportSize({width:1512,height:1050});
+ await page.getByRole('button',{name:'我的',exact:true}).click();
+ await page.getByRole('button',{name:'记忆与设置',exact:true}).click();
+ await expect(page.getByRole('textbox',{name:'Tavily 网页搜索 Key',exact:true})).toHaveAttribute('type','password');
+ await page.getByRole('textbox',{name:'Tavily 网页搜索 Key',exact:true}).fill('tvly-browser-fixture');
+ await page.getByRole('button',{name:'保存设置',exact:true}).click();
+ await expect(page.getByRole('textbox',{name:'Tavily 网页搜索 Key',exact:true})).toHaveValue('');
+ if(!posts.some(r=>r.path.endsWith('/account')&&r.body.keys.TAVILY_API_KEY==='tvly-browser-fixture'))throw Error('Tavily key was not submitted through settings');
+ if(errors.length)throw Error(errors.join('\n'));
+ writeFileSync(resolve(out,'browser-report.json'),JSON.stringify({passed:true,errors,checks:['clickable-sources','only-related-nearby-places','no-duplicate-result-grid','no-automatic-insertion','position-picker','mobile','tavily-password-setting','key-input-cleared-after-save']},null,2));
+ console.log('WEB RESEARCH / SOURCES / CONDITIONAL NEARBY / SETTINGS: PASS');
+}finally{await browser.close()}

@@ -1,0 +1,49 @@
+[
+  {
+    "event_id": "turn_demo_001:1",
+    "turn_id": "turn_demo_001",
+    "conversation_id": "conversation_demo_001",
+    "sequence": 1,
+    "base_revision": 2,
+    "type": "turn.started",
+    "payload": {
+      "data_mode": "demo"
+    }
+  },
+  {
+    "event_id": "turn_demo_001:2",
+    "turn_id": "turn_demo_001",
+    "conversation_id": "conversation_demo_001",
+    "sequence": 2,
+    "base_revision": 2,
+    "type": "assistant.text.delta",
+    "payload": {
+      "text": "我会按少步行的偏好筛选附近餐厅，并核对午餐时段。"
+    }
+  },
+  {
+    "event_id": "turn_demo_001:3",
+    "turn_id": "turn_demo_001",
+    "conversation_id": "conversation_demo_001",
+    "sequence": 3,
+    "base_revision": 2,
+    "type": "clarification.required",
+    "payload": {
+      "question": "午餐预算大约每人多少元？",
+      "reason": "当前预算设为硬约束，但尚未给出金额。",
+      "field": "meal_budget_per_person"
+    }
+  },
+  {
+    "event_id": "turn_demo_001:4",
+    "turn_id": "turn_demo_001",
+    "conversation_id": "conversation_demo_001",
+    "sequence": 4,
+    "base_revision": 2,
+    "type": "turn.completed",
+    "payload": {
+      "status": "awaiting_input",
+      "revision": 2
+    }
+  }
+]
