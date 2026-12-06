@@ -90,7 +90,7 @@ def test_even_wrong_model_plan_cannot_reapply_outbound_or_drop_visits(monkeypatc
 
 def test_exact_compound_execution_preserves_outbound_plans_both_days_and_queries_return(monkeypatch):
  s=trip();patch_providers(monkeypatch);before=copy.deepcopy(s);seen=[]
- async def compare(state,a,b):
+ async def compare(state,a,b,*,selectable):
   seen.append((state['profile'].copy(),state['place_archive'][a]['city'],state['place_archive'][b]['city']))
   return {'from_id':a,'to_id':b,'options':[{'option_id':'return-choice','mode':'rail','available':True,'label':'D-RETURN 深圳北→莆田','route':{'duration_minutes':250},'selected_service':{'service_number':'D-RETURN','departure_time':'16:00','arrival_time':'20:10','duration_minutes':250,'date':state['profile']['date']}}]}
  async def locate(city,mode):return {'city':city,'location':[114.03,22.61] if city=='深圳' else [119.07,25.35],'province':'广东' if city=='深圳' else '福建'}

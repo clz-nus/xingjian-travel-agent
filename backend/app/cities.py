@@ -36,7 +36,7 @@ async def locate_city(city,mode='live'):
  if len(location)!=2:raise ValueError('城市坐标暂不可用')
  return {'city':city,'name':city,'location':location,'province':row.get('province') or '', 'adcode':row.get('adcode') or '', 'source':'高德城市定位'}
 
-async def arrival_options(state):
+async def query_arrival(state):
  from .transport_context import placement
  from datetime import date,timedelta
  p=state['profile'];request=state.get('transport_request') or {};where=placement(state,request)
@@ -54,9 +54,15 @@ async def arrival_options(state):
  query_date=derived_date if request.get('date_kind')=='derived' else request.get('date') or derived_date
  query_profile={**p,'origin_city':origin,'city':destination,'date':query_date,'start_time':where.get('effective_departure') or where.get('not_before') or p['start_time']}
  temp={**state,'profile':query_profile,'place_archive':{**state['place_archive'],a['id']:a,b['id']:b}}
- result=await compare(temp,a['id'],b['id'])
+ result=await compare(temp,a['id'],b['id'],selectable=False)
+ return {**result,'endpoints':[a,b],'placement':where,'available':True,'origin_city':origin,'destination_city':destination,'date':query_date,'brief_signature':__import__('backend.app.trip_brief',fromlist=['signature']).signature(state['trip_brief']),'message':'按两座城市的中心比较，实际出发地址、车站和机场仍可调整；班次、直达可行性和票价待官方核实。'}
+
+
+async def arrival_options(state):
  from .transport_choices import publish
- return publish(state,{**result,'endpoints':[a,b],'placement':where,'available':True,'origin_city':origin,'destination_city':destination,'date':query_date,'brief_signature':__import__('backend.app.trip_brief',fromlist=['signature']).signature(state['trip_brief']),'message':'按两座城市的中心比较，实际出发地址、车站和机场仍可调整；班次、直达可行性和票价待官方核实。'},'arrival')
+ from .capability_client import query_arrival as query_capability
+ result=await query_capability(state)
+ return publish(state,result,'arrival') if result.get('available') else result
 
 def register(app):
  from . import main as m

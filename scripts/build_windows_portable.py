@@ -64,7 +64,7 @@ def assemble(cache, out):
         with ZipFile(python_zip) as archive:
             archive.extractall(python)
         (python / "python313._pth").write_text(
-            "python313.zip\n.\nsite-packages\n..\\..\n", encoding="ascii"
+            "python313.zip\n.\nsite-packages\nsite-packages/win32\nsite-packages/win32/lib\n..\\..\n", encoding="ascii"
         )
         with ZipFile(node_zip) as archive:
             prefix = NODE_ARCHIVE.removesuffix(".zip") + "/"
@@ -75,7 +75,10 @@ def assemble(cache, out):
                         "--target", str(deps), "--platform", "win_amd64", "--python-version", "3.13",
                         "--implementation", "cp", "--only-binary=:all:", "--no-compile",
                         "-c", str(ROOT / "requirements.lock.txt"), "fastapi", "uvicorn", "httpx",
-                        "pydantic", "python-dotenv", "langgraph", "reportlab"], check=True)
+                        "pydantic", "python-dotenv", "langgraph", "reportlab", "mcp"], check=True)
+        # Embedded Python keeps .pth processing disabled. Load the wheel DLLs beside python.exe.
+        for dll in (deps / "pywin32_system32").glob("*.dll"):
+            copy(dll, python / dll.name)
         for folder in ("backend/app", "backend/resources", "frontend/dist", "services/rail", "services/flyai"):
             copytree(ROOT / folder, stage / folder, ignore=IGNORE)
         (stage / "scripts").mkdir()

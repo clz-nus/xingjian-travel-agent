@@ -187,7 +187,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 
 [![总体架构图，展示 React 前端、FastAPI、LangGraph Agent、模型、SQLite、业务能力及外部查询服务](docs/diagrams/system-architecture.png)](docs/diagrams/system-architecture.png)
 
-日程与聊天共用 FastAPI 接口和会话存储。LangGraph 分为意图理解、任务执行和结果整理三个节点。模型通过业务能力访问地图、交通和其他数据源。
+日程与聊天共用 FastAPI 接口和会话存储。LangGraph 分为意图理解、任务执行和结果整理三个节点。执行层通过内置 MCP 服务调用地点检索、交通比较、天气、网页查询和时间轴计算。服务随网页后端运行，一轮任务共用一个进程内连接。
 
 ### 一轮对话怎么运行
 
@@ -202,7 +202,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 
 ### 业务能力与模型工具
 
-模型使用已注册的函数工具表达意图，业务模块负责校验参数、查询数据和更新行程状态。
+模型用原生函数工具表达意图，工作流校验参数后通过 [MCP 客户端](backend/app/capability_client.py) 调用[只读能力服务](backend/app/capability_server.py)。工作流将查询结果整理为候选，用户选定后由网页后端写入行程并保存可撤销的版本。
 
 | 能力 | 模型工具 | 代码与结果 |
 | --- | --- | --- |
@@ -244,14 +244,13 @@ npm.cmd --prefix frontend run test:ui
 完整浏览器回归使用 Playwright。首次在 `frontend/` 运行 `npx.cmd playwright install chromium`，保持 8000 端口有本地服务后，回到项目根目录执行 `npm.cmd --prefix frontend run test:audit`。也可设置 `PLAYWRIGHT_CHROME_PATH` 使用本机 Chrome。浏览器回归通过合成数据验证跨页跳转、移动端折叠、历史消息编辑、地点对比和查询状态。
 
 <details>
-<summary>可选客户端接入</summary>
+<summary>从其他应用调用行间工具</summary>
 
-支持 MCP 的客户端可以在本机调用地点搜索、交通比较和行程预览。这些工具与网页共用业务逻辑，根据本次传入的地点计算结果。
+其他支持 MCP 的应用可以通过单独的本地入口调用地点搜索、交通比较和行程预览。该入口与网页共用底层业务能力，按每次传入的参数计算结果。
 
 完成快速启动中的依赖安装后，再安装客户端接入所需的可选依赖。
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-mcp.txt
 ```
 
 将下面两个路径替换为你的项目路径，再加入客户端配置。

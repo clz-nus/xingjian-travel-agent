@@ -1,5 +1,5 @@
 """Route alternatives with explicit provenance and unverified long-haul estimates."""
-import asyncio,copy,math,time,uuid
+import asyncio,copy,math,time
 from .providers import get_route,search_places,amap,ProviderError,distance_m
 
 options_cache={}
@@ -165,11 +165,6 @@ async def compare(state,from_id,to_id,*,selectable=True):
     if hour<7 and (brief.get('seniors') or brief.get('children')):score-=4;notes.append('出发较早，结合老人 / 儿童同行，不优先推荐，仍可按你的作息调整')
    if '经济' in brief.get('styles',[]) and o.get('cost') is None:notes.append('尚无可核实的全程价格，不能据此认定最便宜')
   o['preference_score']=score
-  o['option_id']=str(uuid.uuid4())
-  if selectable:
-   options_cache[o['option_id']]={'sid':state['id'],'revision':state['revision'],'from_id':from_id,'to_id':to_id,'option':copy.deepcopy(o),'created':time.monotonic()}
- if selectable:
-  while len(options_cache)>200:options_cache.pop(next(iter(options_cache)))
  results.sort(key=lambda o:(not o.get('available'),-o.get('preference_score',0)))
  if planning:
   results=await rank(state,planning,results)
@@ -180,23 +175,24 @@ async def compare(state,from_id,to_id,*,selectable=True):
   if uncertain and planning:planning['recommendation_reason']='铁路和航班本轮尚未取得合适结果；不能据此认定长途驾车更好，可更换车站或稍后重查。'
  from .personalization import advice
  from .transport_choices import publish
- result={'from_id':from_id,'to_id':to_id,'scope':region,'base_revision':state['revision'],'options':results,'ticket_query':ticket_result,'preference_advice':advice(brief),'route_planning':({k:v for k,v in planning.items() if k not in ('pairs','pools','reasons')} if planning else None)}
+ result={'from_id':from_id,'to_id':to_id,'scope':region,'options':results,'ticket_query':ticket_result,'preference_advice':advice(brief),'route_planning':({k:v for k,v in planning.items() if k not in ('pairs','pools','reasons')} if planning else None)}
  if selectable:return publish(state,result)
  for number, option in enumerate(results,1):
-  option.pop('option_id',None)
   option['number']=number
- result.pop('base_revision')
  return result
+
+def record_comparison(state,result):
+ lines=[o.get('label',o['mode'])+'：'+((o.get('selected_service',{}).get('departure_time','')+'—'+o.get('selected_service',{}).get('arrival_time','')+' · ' if o.get('selected_service') else '距离暂估 ' if o.get('pending') else '地图估算 ')+str(o['route']['duration_minutes'])+' 分钟' if o.get('route') else o.get('error','待查询'))+'；方案ID '+o['option_id'] for o in result['options']]
+ state['journey_options']=result
+ for option in result['options']:options_cache[option['option_id']]['revision']=state['revision']+1
+ state['messages'].append({'role':'assistant','text':'此段可选方案（请按标注区分查询班次与距离估算）：\n'+'\n'.join(lines),'engine':'交通比较'})
+
 
 async def apply_journey(state,action):
  from .state import revise_trip
  a,b=action.get('from_id'),action.get('to_id')
  if action.get('action')=='compare':
-  result=await compare(state,a,b)
-  lines=[o.get('label',o['mode'])+'：'+((o.get('selected_service',{}).get('departure_time','')+'—'+o.get('selected_service',{}).get('arrival_time','')+' · ' if o.get('selected_service') else '距离暂估 ' if o.get('pending') else '地图估算 ')+str(o['route']['duration_minutes'])+' 分钟' if o.get('route') else o.get('error','待查询'))+'；方案ID '+o['option_id'] for o in result['options']]
-  state['journey_options']=result
-  for option in result['options']:options_cache[option['option_id']]['revision']=state['revision']+1
-  state['messages'].append({'role':'assistant','text':'此段可选方案（请按标注区分查询班次与距离估算）：\n'+'\n'.join(lines),'engine':'交通比较'})
+  record_comparison(state,await compare(state,a,b))
   return
  entry=options_cache.get(action.get('option_id'))
  if not entry or entry['sid']!=state['id'] or (entry.get('basis')!=__import__('backend.app.transport_choices',fromlist=['basis']).basis(state) if entry.get('basis') else entry['revision']!=state['revision']) or time.monotonic()-entry['created']>900:raise ValueError('交通方案已变化，请重新比较后选择')

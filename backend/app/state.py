@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator
-from .planning import build_plan
+from .capability_client import calculate_plan as build_plan, trip_weather
 from .trip_brief import TripBrief,current_memory,assess_day
 
 class Profile(BaseModel):
@@ -331,7 +331,6 @@ async def respond_to_load(state,day,action):
     brief_patch={'days':max(state['trip_brief']['days'],target)}
     settings={pid:{'day':target,'not_before':None} for pid in suggestion['move_ids']}
     await revise_trip(state,state['profile'],state['stop_ids'],settings,brief_patch,day)
-    from .weather import trip_weather
     state['weather']=await trip_weather(state)
     state['weather']['start_date']=state['profile']['date']
     return f'已将建议站点移到第 {target} 天，分别重算每天路线和时间。'

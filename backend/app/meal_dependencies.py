@@ -1,6 +1,7 @@
 """Keep meal suggestions attached to the current day's route, not old chat history."""
 from datetime import datetime,timezone
-from .providers import search_places,ProviderError,distance_m
+from .capability_client import search_places
+from .providers import ProviderError,distance_m
 from .trip_brief import signature
 
 

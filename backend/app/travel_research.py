@@ -53,21 +53,21 @@ def refresh_related(s):
  if group and (group.get('context_key')!=context_key(s) or any(c['place_id'] in s['stop_ids'] for c in group.get('choices',[]))):clear_related(s)
 
 
-async def research_topic(request: ResearchRequest, preferences=None):
+async def research_topic(request: ResearchRequest, preferences=None, *, web_searcher=None):
  """Resolve the question and its cited evidence without reading or writing a trip."""
- evidence=await search_web({'query':request.query,'time_range':request.time_range})
+ evidence=await (web_searcher or search_web)({'query':request.query,'time_range':request.time_range})
  record={**evidence,'summary':evidence['message'],'source_ids':[],'nearby_terms':[],'day':request.day}
  if evidence['sources']:record.update(await explain(request,evidence,preferences))
  return record
 
 
-async def research(s,raw):
+async def research(s,raw,*,searcher=None,web_searcher=None):
  request=ResearchRequest.model_validate(raw)
  if request.day>s['trip_brief']['days']:raise ValueError('信息查询关联的日期超出当前行程')
  # Explicit anchors must be committed locations, never unrelated city defaults or old candidates.
  if any(pid not in s['stop_ids'] for pid in request.anchor_ids):raise ValueError('周边关联地点必须来自当前行程')
  clear_related(s)
- record=await research_topic(request,s.get('trip_brief',{}))
+ record=await research_topic(request,s.get('trip_brief',{}),web_searcher=web_searcher)
  s['web_research']=record
  if not record['sources']:return {'summary':record['summary'],'sources':[],'places':[]}
  from .transport_context import administrative
@@ -76,7 +76,7 @@ async def research(s,raw):
  choices=[];notes=[]
  async def lookup(anchor,term):
   try:
-   rows=await search_places(term,anchor.get('city') or s['profile']['city'],s['mode'],anchor['location'],request.radius_m)
+   rows=await (searcher or search_places)(term,anchor.get('city') or s['profile']['city'],s['mode'],anchor['location'],request.radius_m)
    from .personalization import personalize
    rows=personalize(rows,s['trip_brief'])
    # Search ranking alone cannot certify relevance; keep a concrete term in retrieved POI evidence.

@@ -9,12 +9,19 @@ def basis(s):
 
 def publish(s,result,scope='leg'):
  from .journeys import options_cache
+ result['base_revision']=s['revision']
  result['selection_scope']=scope;result['selection_basis']=basis(s);result['selection_created']=time.time();result['day']=(result.get('placement') or {}).get('day',s.get('active_day',1))
  for index,o in enumerate(result.get('options',[])):
   o['number']=index+1
   o['choice_key']=signature({'route':{k:o.get(k) for k in ('label','mode','access_mode','selected_service')},'placement':result.get('placement',{})})
-  entry=options_cache.get(o.get('option_id'))
-  if entry:entry.update(basis=basis(s),scope=scope,endpoints=copy.deepcopy(result.get('endpoints',[])),option=copy.deepcopy(o),day=result['day'],placement=copy.deepcopy(result.get('placement',{})))
+  o['option_id']=o.get('option_id') or str(uuid.uuid4())
+  options_cache[o['option_id']]={'sid':s['id'],'revision':s['revision'],
+                                'from_id':result.get('from_id'),'to_id':result.get('to_id'),
+                                'created':time.monotonic(),'basis':result['selection_basis'],
+                                'scope':scope,'endpoints':copy.deepcopy(result.get('endpoints',[])),
+                                'option':copy.deepcopy(o),'day':result['day'],
+                                'placement':copy.deepcopy(result.get('placement',{}))}
+ while len(options_cache)>200:options_cache.pop(next(iter(options_cache)))
  latest[s['id']]=copy.deepcopy(result)
  while len(latest)>120:latest.pop(next(iter(latest)))
  return result

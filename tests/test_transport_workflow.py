@@ -119,3 +119,67 @@ def test_frozen_saved_choices_still_apply_after_process_cache_loss(client,monkey
  asyncio.run(transport_choices.apply_selected(s,shown['options'][0]['option_id']))
  assert s['last_applied_transport'] and 'visit-keep' in s['stop_ids']
  assert transport_choices.requested_choice(s,'选择第一个餐厅') is None
+
+
+def test_chat_compound_uses_mcp_and_leaves_return_pending_until_applied(client, monkeypatch):
+    from mcp import ClientSession
+    from backend.app import offline_interpreter
+
+    trip = setup(client, monkeypatch, day=2)
+    trip["profile"]["date"] = "2030-12-04"
+    trip = main.store.save(trip, trip["revision"])
+    path = "/api/v1/conversations/" + trip["id"]
+    calls = []
+    original_call = ClientSession.call_tool
+
+    async def record_call(self, name, arguments, *args, **kwargs):
+        reply = await original_call(self, name, arguments, *args, **kwargs)
+        calls.append((self, name, arguments, copy.deepcopy(reply.structuredContent)))
+        return reply
+
+    monkeypatch.setattr(ClientSession, "call_tool", record_call)
+    monkeypatch.setattr(offline_interpreter, "interpret", lambda state: agent.Decision(
+        brief_patch={"days": 3},
+        tasks=[
+            agent.DecisionStep(task_id="visit", intent="search", city="杭州", query="公园",
+                               target_days=[2], recommendation_only=True),
+            agent.DecisionStep(task_id="return", intent="transport", arrival_advice=True,
+                               transport_request={
+                                   "id": "home", "day": 3, "day_explicit": True, "date_kind": "derived",
+                                   "origin_city": "杭州", "destination_city": "上海",
+                                   "purpose": "return", "not_before": "14:00", "modes": ["rail", "driving"],
+                               }),
+        ],
+    ))
+
+    turn = client.post(path + "/turns", json={
+        "text": "多玩一天，第二天推荐几个公园，第三天下午先比较返程",
+        "expected_revision": trip["revision"], "references": [], "client_request_id": "mcp-compound",
+    }).raise_for_status().json()
+    events = client.get("/api/v1/turns/" + turn["turn_id"] + "/events").raise_for_status().text
+    assert "turn.completed" in events and "turn.failed" not in events, events
+    pending = client.get(path).raise_for_status().json()
+    assert pending["trip_brief"]["days"] == 3
+    assert pending["stop_ids"] == trip["stop_ids"]
+    assert pending["candidate_ids"]
+    assert not pending.get("applied_arrivals")
+    assert pending["arrival_options"]["date"] == "2030-12-06"
+    assert pending["arrival_options"]["placement"]["day"] == 3
+    assert {"lookup_places", "compare_intercity", "calculate_itinerary", "lookup_weather"} <= {
+        name for _, name, _, _ in calls
+    }
+    assert len({session for session, _, _, _ in calls}) == 1
+    _, _, arguments, result = next(call for call in calls if call[1] == "compare_intercity")
+    assert arguments["trip"]["transport_request"]["day"] == 3
+    assert not {"id", "revision", "messages"} & arguments["trip"].keys()
+    assert all("option_id" not in option for option in result["data"]["options"])
+
+    option = next(option for option in pending["arrival_options"]["options"] if option["available"])
+    applied = client.post(path + "/transport/apply", json={
+        "expected_revision": pending["revision"], "option_id": option["option_id"],
+    }).raise_for_status().json()
+    assert applied["last_applied_transport"]["label"] == option["label"]
+    assert any(applied["stop_settings"][pid]["day"] == 3 for pid in applied["stop_ids"])
+    restored = client.post(path + "/undo", json={"expected_revision": applied["revision"]}).raise_for_status().json()
+    assert restored["stop_ids"] == pending["stop_ids"]
+    assert restored["trip_brief"]["days"] == 3

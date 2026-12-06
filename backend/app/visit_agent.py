@@ -7,7 +7,7 @@ from typing import Literal
 from .config import setting,model_base
 from .providers import ProviderError
 from .transport_context import area,administrative
-from .planning import build_plan
+from .capability_client import calculate_plan as build_plan
 
 
 class Visit(BaseModel):

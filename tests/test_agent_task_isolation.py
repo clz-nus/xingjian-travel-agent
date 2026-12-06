@@ -30,7 +30,7 @@ def test_independent_transport_query_survives_failed_optional_visit_search(monke
  s=trip();patch_providers(monkeypatch);called=[]
  async def fail(*args,**kw):raise ProviderError('fixture unavailable','QUERY_FAILED')
  async def arrival(state):called.append(state['active_day']);return {'available':False,'message':'fixture no matching service'}
- monkeypatch.setattr(agent,'search_places',fail);monkeypatch.setattr(cities,'arrival_options',arrival)
+ monkeypatch.setattr(agent,'search_places',fail);monkeypatch.setattr(cities,'query_arrival',arrival)
  d=agent.Decision(tasks=[agent.DecisionStep(task_id='find',intent='search',query='公园',city='深圳'),agent.DecisionStep(task_id='plan',intent='plan',use_search_results=True,target_days=[2],depends_on=['find']),agent.DecisionStep(task_id='back',intent='transport',arrival_advice=True,target_days=[2],depends_on=['plan'],transport_request={'origin_city':'深圳','destination_city':'莆田','purpose':'return','day':2})])
  asyncio.run(agent.execute({'session':s,'text':'第二天玩一会下午回去','refs':[],'decision':d,'agent_owned':True}))
  assert called==[2] and s['task_report'][-1]['status']=='needs_input'

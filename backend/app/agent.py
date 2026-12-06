@@ -9,8 +9,8 @@ from langgraph.graph import StateGraph, START, END
 from .agent_models import (DayReference, Decision, DecisionStep, FreeNode, MealChoice,
                            MealRequest, SelectionChange, StopUpdate)
 from .config import setting, model_base, model_key
-from .providers import search_places, ProviderError
-from .weather import trip_weather
+from .capability_client import capability_session, search_places, search_web, trip_weather
+from .providers import ProviderError
 from .insertions import queue_insertion,requested_placement,authorized_order,ordered_insertion
 from .state import normalize, replace_candidates, ProfilePatch, StopSetting, accept_change, revise_trip, prune, choose_meal, respond_to_load
 
@@ -126,7 +126,8 @@ async def find_meals(s, requests, refs):
 async def execute_one(state):
     if state['decision'].web_research:
         from .travel_research import research
-        result=await research(state['session'],state['decision'].web_research)
+        result=await research(state['session'],state['decision'].web_research,
+                              searcher=search_places, web_searcher=search_web)
         return {'session':state['session'],'answer':result['summary'],'new_places':result['places'],'web_sources':result['sources'],'ui_action':None}
     if state['decision'].place_comparison:
         from .place_comparison import compare_places
@@ -298,7 +299,8 @@ async def run_tasks(state):
     before = copy.deepcopy(state['session'])
     if state.get('agent_owned'):
         state['session']['task_report'] = []
-    result = await execute_operations(state, execute_one)
+    async with capability_session():
+        result = await execute_operations(state, execute_one)
     return {'before_execution': before, 'execution_result': result}
 
 

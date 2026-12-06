@@ -16,13 +16,12 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from .config import ROOT, setting, present, model_key
 from .storage import store
-from .providers import search_places, get_route, ProviderError
-from .planning import build_plan
+from .capability_client import calculate_plan as build_plan, compare_leg as query_leg, search_places, trip_weather
+from .providers import get_route, ProviderError
 from .state import Profile, StopSetting, normalize, prune, replace_candidates, revise_trip, propose_change, accept_change, choose_meal as apply_meal_choice, respond_to_load
 from .agent import graph
 from .place_details import enrich_place
 from .trip_brief import TripBrief
-from .weather import trip_weather
 from .insertions import ordered_insertion
 from .browse_context import browse,hydrate
 from .trip_exports import portable,markdown,attachment_name
@@ -726,9 +725,11 @@ async def compare_leg(sid:str,body:LegCompare):
     visible=[pid for pid in state['stop_ids'] if state['stop_settings'].get(pid,{}).get('day',1)==state['active_day'] and not administrative(state['place_archive'][pid])]
     valid=any(a==body.from_id and b==body.to_id for a,b in zip(visible,visible[1:]))
     if not valid:raise HTTPException(422,'这两个地点不是当前同一天的相邻站点，请更新路线')
-    start,end=state['place_archive'][body.from_id],state['place_archive'][body.to_id]
-    from .journeys import compare
-    return await compare(state,body.from_id,body.to_id)
+    from .transport_choices import publish
+    try:
+        return publish(state, await query_leg(state, body.from_id, body.to_id))
+    except (ValueError, ProviderError) as exc:
+        raise HTTPException(422, str(exc)) from None
 
 
 @app.get('/api/v1/conversations/{sid}/browse/{pid}')

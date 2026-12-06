@@ -82,3 +82,32 @@ def test_read_only_comparison_does_not_create_selectable_choices(monkeypatch):
     assert result["options"] and all("option_id" not in option for option in result["options"])
     assert set(journeys.options_cache) == previous_options
     assert set(transport_choices.latest) == previous_catalogs
+
+
+def test_internal_mcp_reports_provider_errors_and_reuses_connection(monkeypatch):
+    from backend.app import capability_client, providers
+
+    original_search = providers.search_places
+
+    async def search(query, *args):
+        if query == "超时":
+            raise providers.ProviderError("地图查询暂不可用", "FIXTURE_UNAVAILABLE")
+        return await original_search(query, *args)
+
+    monkeypatch.setattr(providers, "search_places", search)
+
+    async def exercise():
+        async with capability_client.capability_session() as session:
+            tools = (await session.list_tools()).tools
+            assert all(tool.annotations.readOnlyHint for tool in tools)
+            failure, places = await asyncio.gather(
+                capability_client.search_places("超时", "杭州", "demo"),
+                capability_client.search_places("西湖", "杭州", "demo"),
+                return_exceptions=True,
+            )
+            assert isinstance(failure, providers.ProviderError) and failure.code == "FIXTURE_UNAVAILABLE"
+            assert places and all(place["city"] == "杭州" for place in places)
+        with pytest.raises(providers.ProviderError, match="地图查询暂不可用"):
+            await capability_client.search_places("超时", "杭州", "demo")
+
+    asyncio.run(exercise())

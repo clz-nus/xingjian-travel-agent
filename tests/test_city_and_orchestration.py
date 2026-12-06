@@ -35,7 +35,7 @@ def test_compound_execution_uses_destination_and_current_turn_anchor(monkeypatch
   calls.append((query,city,near))
   food='餐' in query
   return [{**demo_places()[3 if food else 0],'id':('food:'+str(near[0])) if food else 'shenzhen-park','city':city,'name':'深圳本轮餐厅' if food else '深圳本轮公园','category':'餐饮' if food else '公园','location':[114.0,22.5] if near is None else [near[0]+.001,near[1]]}]
- monkeypatch.setattr(agent,'search_places',search);monkeypatch.setattr(agent,'trip_weather',weather);monkeypatch.setattr(cities,'arrival_options',arrival)
+ monkeypatch.setattr(agent,'search_places',search);monkeypatch.setattr(agent,'trip_weather',weather);monkeypatch.setattr(cities,'query_arrival',arrival)
  d=agent.rule_decision({'session':s,'text':TEXT,'refs':[]});r=asyncio.run(agent.execute({'session':s,'decision':d,'text':TEXT,'refs':[]}))
  assert all(city=='深圳' for _,city,_ in calls)
  assert s['profile']['origin_city']=='杭州' and s['profile']['city']=='深圳'
@@ -51,7 +51,7 @@ def test_one_provider_failure_does_not_discard_other_tasks(monkeypatch):
  s=make()
  async def search(query,city,mode,near=None,radius=1500):return [{**demo_places()[0],'id':'sz-new','city':city,'name':'深圳公园'}]
  async def fail(state):raise ProviderError('城际查询暂不可用','TEMP')
- monkeypatch.setattr(agent,'search_places',search);monkeypatch.setattr(agent,'trip_weather',weather);monkeypatch.setattr(cities,'arrival_options',fail)
+ monkeypatch.setattr(agent,'search_places',search);monkeypatch.setattr(agent,'trip_weather',weather);monkeypatch.setattr(cities,'query_arrival',fail)
  text='从杭州去深圳玩三天，推荐景点、比较高铁和飞机，再导出TXT'
  d=agent.rule_decision({'session':s,'text':text,'refs':[]});r=asyncio.run(agent.execute({'session':s,'decision':d,'text':text,'refs':[]}))
  assert s['profile']['city']=='深圳' and s['trip_brief']['days']==3 and 'sz-new' in s['candidate_ids']

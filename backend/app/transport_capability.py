@@ -1,6 +1,6 @@
 """Shared transport comparison and explicit selection for the workspace."""
-from . import cities, journeys
-from .transport_choices import apply_selected
+from . import capability_client, journeys
+from .transport_choices import apply_selected, publish
 
 
 async def compare_arrival(session, request=None):
@@ -12,13 +12,14 @@ async def compare_arrival(session, request=None):
     if effective_request:
         query_session.update(transport_request=effective_request, active_day=effective_request['day'])
         if session.get('plan'):
-            from .planning import build_plan
-            query_session['plan'] = await build_plan(query_session, reuse_routes=True)
-    result = await cities.arrival_options(query_session)
+            query_session['plan'] = await capability_client.calculate_plan(query_session, reuse_routes=True)
+    result = await capability_client.query_arrival(query_session)
     if effective_request:
         session.update(transport_request=effective_request, active_day=query_session['active_day'])
         if session.get('plan'):
             session['plan'] = query_session['plan']
+    if result.get('available'):
+        result = publish(session, result, 'arrival')
     session['arrival_options'] = result
     return result
 
@@ -55,5 +56,9 @@ async def handle_leg_action(session, action):
         return (f'已应用「{selected.get("label", "所选交通方案")}」，'
                 f'第 {session["active_day"]} 天的接驳、等候与行程时间已同步。'
                 + selected.get('warning', ''))
-    await journeys.apply_journey(session, action)
+    if action.get('action') == 'compare':
+        result = await capability_client.compare_leg(session, action['from_id'], action['to_id'])
+        journeys.record_comparison(session, publish(session, result))
+    else:
+        await journeys.apply_journey(session, action)
     return '已查询此段交通方案，请按卡片编号选择或点击应用。'
