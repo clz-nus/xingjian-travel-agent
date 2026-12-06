@@ -150,7 +150,7 @@
 
 ## 快速启动
 
-以下以 Windows PowerShell 为例。准备 Git、Python 3.12 或 3.13 和 Node.js 22，并使用有仓库访问权限的 GitHub 账号。
+以下以 Windows PowerShell 为例。准备 Git、Python 3.12 或 3.13 和 Node.js 22。
 
 ```powershell
 git clone https://github.com/clz-nus/xingjian-travel-agent.git
@@ -198,7 +198,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 1. **建立上下文。** FastAPI 读取当前会话版本，解析地图引用，再把已填偏好、各日已选节点、当前交通段、可见候选和未完成的追问交给模型。补充一句「12 月 8 日」时，待办上下文允许继续上次的查询。
 2. **编译意图。** `understand` 由模型输出原生函数调用。后端把旅行日序、相对日期、指定日期和时段解析为任务参数。复合请求按需复核覆盖情况。地点指代无法绑定时补问，含糊的讨论保持为只读操作。
 3. **执行与校验。** `execute` 使用经过校验的任务及依赖。比如「多玩一天、返程延到第三天、先查动车」先扩展计划和更新返程意向，再按第三天查询。新车次保留为候选。已知子任务失败时回退该步的暂存状态，独立任务可继续。
-4. **归纳和同步。** 回复依据可用的查询结果及已完成的变更组织。推荐可提前通过 SSE 刷新。正式提交一轮结果后，前端以同一会话快照更新各页面，并根据本轮实际产出的结果切到相应视图。
+4. **归纳和同步。** `finalize` 根据查询结果和已完成的变更组织回复。部分推荐可以提前查看。提交后各页面更新为同一份行程，有多项结果时可从聊天打开各自的日期和视图。
 
 ### 业务能力与模型工具
 
@@ -206,57 +206,21 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 
 | 能力 | 模型工具 | 代码与结果 |
 | --- | --- | --- |
-| 游玩探索 | `find_places`、`plan_visits` | [recommendation_scope.py](backend/app/recommendation_scope.py)、[recommendations.py](backend/app/recommendations.py) 按城市、时段和地点相关性生成候选，过滤过期结果。 |
-| 美食与多地点比较 | `food`、`compare_places` | [place_comparison.py](backend/app/place_comparison.py)、[meal_dependencies.py](backend/app/meal_dependencies.py) 保留各用餐中心及对应地点，日程变化后判断哪些结果需要刷新。 |
+| 游玩探索 | `find_places`、`plan_visits` | [discovery_capability.py](backend/app/discovery_capability.py) 检索地点，[recommendations.py](backend/app/recommendations.py) 按天整理候选并过滤过期结果。 |
+| 美食与多地点比较 | `food`、`compare_places` | [discovery_capability.py](backend/app/discovery_capability.py) 按各自的用餐中心查找地点，[meal_dependencies.py](backend/app/meal_dependencies.py) 按日程变化刷新候选。 |
 | 旅行知识查询 | `search_web` | [web_search.py](backend/app/web_search.py)、[travel_research.py](backend/app/travel_research.py) 返回网页来源，可在已选节点附近核实与话题相关的地点。 |
-| 交通编排 | `compare_transport`、`update_transport`、`apply_transport` | [transport_planner.py](backend/app/transport_planner.py)、[airport_connections.py](backend/app/airport_connections.py)、[rail_mcp.py](backend/app/rail_mcp.py) 生成和验证站点组合，查询班次，应用时插入交通链。 |
+| 交通编排 | `compare_transport`、`update_transport`、`apply_transport` | [transport_capability.py](backend/app/transport_capability.py) 分别处理比较和应用，[transport_planner.py](backend/app/transport_planner.py) 生成和核对站点及接驳组合。 |
 | 行程变更 | `revise_itinerary`、`edit_nodes`、`add_free_node`、`schedule_place`、`choose_place` | [itinerary_revision.py](backend/app/itinerary_revision.py)、[stop_placement.py](backend/app/stop_placement.py)、[planning.py](backend/app/planning.py) 处理日程结构、节点位置和时间重算。 |
 | 偏好与行程管理 | `update_profile`、`update_preferences`、`manage_trip` | [trip_brief.py](backend/app/trip_brief.py)、[workspace.py](backend/app/workspace.py)、[rich_exports.py](backend/app/rich_exports.py) 提供偏好更新、行程管理和导出。 |
 | 澄清 | `ask_user` | [conversation_context.py](backend/app/conversation_context.py) 提供待办请求上下文，用户补充信息后可继续处理。 |
 
-工具定义、执行图和回复生成分别在 [native_agent.py](backend/app/native_agent.py)、[agent.py](backend/app/agent.py) 与 [conversation_reply.py](backend/app/conversation_reply.py)。未配置模型的演示模式使用 [offline_interpreter.py](backend/app/offline_interpreter.py)，适合体验基本操作。配置模型后可体验上下文理解和多工具协作。
-
-### 本地 MCP 工具
-
-支持 MCP 的客户端可通过 `stdio` 启动行间的只读工具。它和网页共用地点查询、交通比较及时间轴计算模块。预览直接处理本次传入的地点和节点，网页行程、个人设置和方案应用仍在应用内处理。
-
-| 工具 | 输入与结果 |
-| --- | --- |
-| `search_places` | 按城市和关键词返回地点候选，可将地点快照传给下面的工具。 |
-| `compare_transport` | 传入起止地点，可指定出发日期、最早时间和交通方式，返回方案、耗时和查询状态。 |
-| `preview_itinerary` | 传入按顺序排列的多日节点，可指定停留时长、日期和交通，返回各天时间轴及提示。 |
-
-在项目根目录安装可选依赖。
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-mcp.txt
-```
-
-支持 `mcpServers` 配置的客户端，可按下面的格式注册。把两个路径换成你的项目路径。
-
-```json
-{
-  "mcpServers": {
-    "xingjian": {
-      "command": "C:/path/to/xingjian-travel-agent/.venv/Scripts/python.exe",
-      "args": ["-m", "backend.app.mcp_server"],
-      "env": {
-        "PYTHONPATH": "C:/path/to/xingjian-travel-agent",
-        "XINGJIAN_MCP_MODE": "demo"
-      }
-    }
-  }
-}
-```
-
-默认使用杭州演示数据。先用 `search_places` 搜「景点」，选两个地点比较交通，再把它们放进 `preview_itinerary` 的 `stops` 列表。每条元素形如 `{"place": 地点快照, "day": 1, "minutes": 60}`。要查真实地点和交通，可把 `XINGJIAN_MCP_MODE` 设置为 `live`，并按上方服务配置提供本机凭据。MCP 客户端会自行启动 `stdio` 进程。
-
+工具定义和任务契约分别见 [native_agent.py](backend/app/native_agent.py) 和 [agent_models.py](backend/app/agent_models.py)。[agent.py](backend/app/agent.py) 串起工作流，[turn_execution.py](backend/app/turn_execution.py) 负责执行各步，[conversation_reply.py](backend/app/conversation_reply.py) 根据结果组织回复。未配置模型的演示模式使用 [offline_interpreter.py](backend/app/offline_interpreter.py)，适合体验基本操作。配置模型后可体验上下文理解和多工具协作。
 
 ### 状态、版本与 API
 
 - **状态层。** 行程配置、已选节点、各日时间轴、候选推荐和聊天记录保存在会话内。地点浏览上下文承载临时结果。收藏作为快照保存。聊天编辑通过检查点恢复到旧消息之前，再走一遍当前编排，并清理被替换分支派生的状态。
 - **写入与回退。** 写请求携带 `expected_revision`，后端按会话串行处理并检查版本。聊天请求还携带 `client_request_id`，以便识别同一轮的重复提交。撤销安排和编辑消息各有自己的恢复入口。
-- **API 与 SSE。** `POST /api/v1/conversations/{id}/turns` 创建聊天轮次，`GET /api/v1/turns/{id}/events` 订阅结果。`recommendations.preview` 提供预览，`itinerary.committed` 下发已保存的会话，`map.focus` 和 `workspace.navigate` 更新焦点与视图。
+- **API 与 SSE。** `POST /api/v1/conversations/{id}/turns` 创建聊天轮次，`GET /api/v1/turns/{id}/events` 订阅结果。`recommendations.preview` 提供预览，`itinerary.committed` 下发已保存的会话，`map.focus` 和 `workspace.navigate` 更新焦点与视图。连接短暂中断时，前端可以续接原轮次。
 
 进一步参考[架构设计](docs/02-architecture.md)、[多方式交通](docs/07-multimodal-transport.md)、[网页搜索](docs/09-web-search.md)、[行程保存与恢复](docs/13-trip-lifecycle.md)及[事件示例](contracts/stream-events.example.json)。
 
@@ -278,3 +242,35 @@ npm.cmd --prefix frontend run test:ui
 ```
 
 完整浏览器回归使用 Playwright。首次在 `frontend/` 运行 `npx.cmd playwright install chromium`，保持 8000 端口有本地服务后，回到项目根目录执行 `npm.cmd --prefix frontend run test:audit`。也可设置 `PLAYWRIGHT_CHROME_PATH` 使用本机 Chrome。浏览器回归通过合成数据验证跨页跳转、移动端折叠、历史消息编辑、地点对比和查询状态。
+
+<details>
+<summary>可选客户端接入</summary>
+
+支持 MCP 的客户端可以在本机调用地点搜索、交通比较和行程预览。这些工具与网页共用业务逻辑，根据本次传入的地点计算结果。
+
+完成快速启动中的依赖安装后，再安装客户端接入所需的可选依赖。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-mcp.txt
+```
+
+将下面两个路径替换为你的项目路径，再加入客户端配置。
+
+```json
+{
+  "mcpServers": {
+    "xingjian": {
+      "command": "C:/path/to/xingjian-travel-agent/.venv/Scripts/python.exe",
+      "args": ["-m", "backend.app.mcp_server"],
+      "env": {
+        "PYTHONPATH": "C:/path/to/xingjian-travel-agent",
+        "XINGJIAN_MCP_MODE": "demo"
+      }
+    }
+  }
+}
+```
+
+默认使用杭州演示数据。把 `XINGJIAN_MCP_MODE` 设为 `live` 后，工具使用「服务配置」中的本机凭据查询真实数据。客户端会自行启动本地 stdio 进程。
+
+</details>
