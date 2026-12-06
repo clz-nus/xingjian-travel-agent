@@ -39,11 +39,12 @@ function App(){
  const scrollPositions=useRef<Partial<Record<Page,number>>>({});
  const saveScroll=()=>{const el=document.querySelector('.work-area > .itinerary-page,.work-area > .refinement-page,.work-area > .transport-workspace');if(el)scrollPositions.current[pageRef.current]=el.scrollTop};
  useLayoutEffect(()=>{const el=document.querySelector('.work-area > .itinerary-page,.work-area > .refinement-page,.work-area > .transport-workspace');if(el)el.scrollTop=scrollPositions.current[page]||0},[page]);
+ const viewEpoch=useRef(0);
  const pageRef=useRef<Page>('map'),pageHistory=useRef<Page[]>([]),inspectorReturn=useRef<'results'|'nearby'|'saved'>('results');
  const [inspector,setInspector]=useState<'results'|'nearby'|'saved'|'detail'>('results');
- function setPage(next:Page){if(pageRef.current!==next){saveScroll();pageHistory.current.push(pageRef.current);pageHistory.current=pageHistory.current.slice(-40);pageRef.current=next;setCurrentPage(next);history.pushState({...history.state,xingjianPage:next,xingjianChat:false,xingjianSession:stateRef.current?.id,xingjianDepth:pageHistory.current.length},'')}}
+ function setPage(next:Page){if(pageRef.current!==next){viewEpoch.current++;saveScroll();pageHistory.current.push(pageRef.current);pageHistory.current=pageHistory.current.slice(-40);pageRef.current=next;setCurrentPage(next);history.pushState({...history.state,xingjianPage:next,xingjianChat:false,xingjianSession:stateRef.current?.id,xingjianDepth:pageHistory.current.length},'')}}
  function goBack(){if(history.state?.xingjianDepth>0){history.back();return}const previous=pageHistory.current.pop()||'map';pageRef.current=previous;setCurrentPage(previous)}
- useEffect(()=>{history.replaceState({...history.state,xingjianPage:'map',xingjianChat:false,xingjianDepth:0},'');const restore=(e:PopStateEvent)=>{saveScroll();const next=(!e.state?.xingjianSession||e.state.xingjianSession===stateRef.current?.id)&&nav.some(n=>n.id===e.state?.xingjianPage)?e.state.xingjianPage:'map';pageRef.current=next;pageHistory.current=pageHistory.current.slice(0,e.state?.xingjianDepth||0);setCurrentPage(next);const point=stateRef.current?.place_archive[e.state?.xingjianFocus];setInspector(e.state?.xingjianInspector==='detail'&&point?'detail':'results');if(point)setFocus(point);mobileRef.current=e.state?.xingjianChat?'chat':'work';setMobileView(mobileRef.current)};addEventListener('popstate',restore);return()=>removeEventListener('popstate',restore)},[]);
+ useEffect(()=>{history.replaceState({...history.state,xingjianPage:'map',xingjianChat:false,xingjianDepth:0},'');const restore=(e:PopStateEvent)=>{viewEpoch.current++;saveScroll();const next=(!e.state?.xingjianSession||e.state.xingjianSession===stateRef.current?.id)&&nav.some(n=>n.id===e.state?.xingjianPage)?e.state.xingjianPage:'map';pageRef.current=next;pageHistory.current=pageHistory.current.slice(0,e.state?.xingjianDepth||0);setCurrentPage(next);const point=stateRef.current?.place_archive[e.state?.xingjianFocus];setInspector(e.state?.xingjianInspector==='detail'&&point?'detail':'results');if(point)setFocus(point);mobileRef.current=e.state?.xingjianChat?'chat':'work';setMobileView(mobileRef.current)};addEventListener('popstate',restore);return()=>removeEventListener('popstate',restore)},[]);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [chat,setChat]=useState(window.innerWidth>900),[split,setSplit]=useState(350),[draft,setDraft]=useState(''),[refs,setRefs]=useState<Place[]>([]);
  const [query,setQuery]=useState(''),[focus,setFocus]=useState<Place|null>(null),[tab,setTab]=useState<'latest'|'saved'>('latest'),[candidates,setCandidates]=useState(true),[fit,setFit]=useState(0);
@@ -51,7 +52,7 @@ function App(){
  const [anchor,setAnchor]=useState(''),[previews,setPreviews]=useState<Record<string,{base_revision:number;plan:Plan}>>({});
  const [pendingText,setPendingText]=useState(''),[pendingUser,setPendingUser]=useState(''),[status,setStatus]=useState('');
  const [mobile,setMobileView]=useState<'work'|'chat'>('work');const mobileRef=useRef<'work'|'chat'>('work');
- function setMobile(value:'work'|'chat'|((old:'work'|'chat')=>'work'|'chat')){const next=typeof value==='function'?value(mobileRef.current):value;if(next===mobileRef.current)return;mobileRef.current=next;setMobileView(next);if(window.innerWidth<=700){if(next==='chat')history.pushState({...history.state,xingjianChat:true,xingjianPage:pageRef.current},'');else if(history.state?.xingjianChat)history.back()}}
+ function setMobile(value:'work'|'chat'|((old:'work'|'chat')=>'work'|'chat')){const next=typeof value==='function'?value(mobileRef.current):value;if(next===mobileRef.current)return;viewEpoch.current++;mobileRef.current=next;setMobileView(next);if(window.innerWidth<=700){if(next==='chat')history.pushState({...history.state,xingjianChat:true,xingjianPage:pageRef.current},'');else if(history.state?.xingjianChat)history.back()}}
  const [moveTarget,setMoveTarget]=useState('');
  const [freeAfter,setFreeAfter]=useState<string|null>(null);
  const [recommendationPreview,setRecommendationPreview]=useState<any>(null);
@@ -62,7 +63,7 @@ function App(){
  const [detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState(''),[browseContext,setBrowseContext]=useState<BrowseContext|null>(null);
  const browseRef=useRef<BrowseContext|null>(null),browseToken=useRef(''),focusGeneration=useRef(0),browseAbort=useRef<AbortController|null>(null);
  const browseScope=(value:Session)=>value.id+':'+value.active_day+':'+JSON.stringify(value.trip_brief);
- const stateRef=useRef<Session|null>(null),running=useRef(false),stream=useRef<EventSource|null>(null),turn=useRef(''),bottom=useRef<HTMLDivElement>(null);
+ const stateRef=useRef<Session|null>(null),running=useRef(false),stream=useRef<EventSource|null>(null),turn=useRef(''),stopRequested=useRef(false),bottom=useRef<HTMLDivElement>(null);
  useEffect(()=>{const dismiss=(e:KeyboardEvent)=>{if(e.key!=='Escape'||e.defaultPrevented)return;if(addition)setAddition(null);else if(moveTarget)setMoveTarget('');else if(freeAfter!==null)setFreeAfter(null);else if(settings)setSettings(false);else if(surveyOpen)setSurveyOpen(false);else if(historyOpen)setHistoryOpen(false);else if(libraryOpen)setLibraryOpen(false);else if(editing){setEditing(null);setEditDraft('')}else if(mobile==='chat')setMobile('work');else if(inspector==='detail'){if(history.state?.xingjianInspector==='detail'&&history.state?.xingjianDepth>0)goBack();else setInspector(inspectorReturn.current);}else return;e.preventDefault()};addEventListener('keydown',dismiss);return()=>removeEventListener('keydown',dismiss)},[addition,moveTarget,freeAfter,settings,surveyOpen,historyOpen,libraryOpen,editing,mobile,inspector]);
  const apply=(raw:Session)=>{
   const v=normalizeSession(raw);
@@ -140,35 +141,104 @@ function App(){
   if(editing&&!editMessageId){setNotice('请先保存或取消正在编辑的消息');return}
   if(!text.trim()||running.current||!s)return;
   if(editMessageId)setRecommendationPreview({active_day:s.active_day,visit_recommendations:[],meal_suggestions:[],meal_result_ids:[],place_comparison:null,places:[]});
+  const initialView=viewEpoch.current;
+  const canNavigate=()=>viewEpoch.current===initialView;
+  turn.current='';stopRequested.current=false;
   running.current=true;setBusy(true);setError('');setStatus('正在理解你的安排…');setPendingText('');setPendingUser(text);
   try{
    const v=current(),r=await request('/conversations/'+v.id+'/turns',{text,edit_message_id:editMessageId,references:(editMessageId?(editing?.references||[]):refs.length?refs:focus?[focus]:[]).map(p=>({kind:'place',ref_id:p.id})),context_token:editMessageId?'':browseToken.current,expected_revision:v.revision,client_request_id:crypto.randomUUID()});
-   if(!editMessageId)setDraft('');turn.current=r.turn_id;const es=new EventSource('/api/v1/turns/'+r.turn_id+'/events');stream.current=es;
-   let committed=false;const seen=new Set<string>();
-   const finish=()=>{setRecommendationPreview(null);es.close();stream.current=null;running.current=false;setBusy(false);setStatus('');setPendingText('');setPendingUser('')};
+   if(!editMessageId)setDraft('');
+   turn.current=r.turn_id;
+   const es=new EventSource('/api/v1/turns/'+r.turn_id+'/events');
+   stream.current=es;
+   let committed=false, recovering=false, reconnecting=false;
+   let recoveryTimer:ReturnType<typeof setTimeout>|undefined;
+   let focusResult:Place|null=null;
+   const seen=new Set<string>();
+   const active=()=>stream.current===es;
+   const clearRecovery=()=>{clearTimeout(recoveryTimer);recoveryTimer=undefined};
+   const finish=()=>{
+    if(!active())return;
+    clearRecovery();es.close();stream.current=null;turn.current='';running.current=false;
+    setRecommendationPreview(null);setBusy(false);setStatus('');setPendingText('');setPendingUser('');
+   };
+   const applyCommitted=(next:Session)=>{
+    committed=true;apply(next);setRefs([]);setPreviews({});
+    if(editMessageId){setEditing(null);setEditDraft('');setNotice('已从编辑处重新生成，后续旧内容已替换')}
+    if(next.pending_change){setChat(true);setNotice('有一项行程修改等待你确认')}
+    if(canNavigate()&&next.last_search&&JSON.stringify(next.candidate_ids)!==JSON.stringify(v.candidate_ids)){
+     setTab('latest');setInspector('results');setCandidates(true);
+    }
+   };
+   const recover=async()=>{
+    if(!active()||recovering)return;
+    recovering=true;
+    try{
+     const latest=normalizeSession(await request('/conversations/'+v.id));
+     if(!active()||!reconnecting)return;
+     if(latest.messages.some(message=>message.turn_id===r.turn_id)){
+      if(!committed||latest.revision>current().revision)applyCommitted(latest);
+      finish();setNotice('已恢复本轮回复和最新行程');
+     }else if(es.readyState===EventSource.CLOSED){
+      finish();
+      if(!committed){if(!editMessageId)setDraft(text);setError('本轮连接已结束。请查看最新行程后再重试。')}
+     }
+    }catch{
+     if(active()&&reconnecting&&es.readyState===EventSource.CLOSED){
+      finish();
+      if(!committed){if(!editMessageId)setDraft(text);setError('连接暂未恢复。请在网络恢复后刷新行程，核对本轮状态。')}
+     }
+    }finally{recovering=false}
+   };
+   const noteConnection=()=>{
+    if(!active()||!reconnecting)return;
+    reconnecting=false;clearRecovery();setStatus('已重新连接，正在接收本轮结果…');
+   };
+   es.onopen=noteConnection;
    es.addEventListener('update',raw=>{
+    if(!active())return;
+    noteConnection();
     const e=JSON.parse((raw as MessageEvent).data);if(seen.has(e.event_id))return;seen.add(e.event_id);
     if(e.type==='recommendations.preview')setRecommendationPreview(e.payload);
     if(e.type==='conversation.rewound'){browseAbort.current?.abort();focusGeneration.current++;setFocus(null);setBrowseContext(null);browseRef.current=null;browseToken.current='';loadedFocus.current='';setPreviews({});setRecommendationPreview(null);setCompareSelection([]);compareTokens.current={};setAddition(null);setRefs([])}
     if(e.type==='task.progress')setStatus(e.payload.message);
-    if(e.type==='workspace.navigate'&&['map','itinerary','nearby','transport'].includes(e.payload.page)){setPage(e.payload.page);setMobile('work');if(e.payload.panel==='results'){setFocus(null);setInspector('results');setCandidates(true)}if(e.payload.phase==='committed'&&e.payload.reason)setNotice(e.payload.reason)}
+    if(e.type==='workspace.navigate'&&['map','itinerary','nearby','transport'].includes(e.payload.page)){
+     if(canNavigate()){
+      setPage(e.payload.page);setMobile('work');
+      if(e.payload.panel==='results'){setFocus(null);setInspector('results');setCandidates(true)}
+      else if(e.payload.page==='map'&&focusResult)pick(focusResult);
+      if(e.payload.phase==='committed'&&e.payload.reason)setNotice(e.payload.reason);
+     }else setNotice('本轮结果已就绪，可从对话打开');
+    }
     if(e.type==='turn.started')setStatus(e.payload.message);
     if(e.type==='assistant.text.delta')setPendingText(e.payload.text);
-    if(e.type==='itinerary.committed'){
-     committed=true;const next=e.payload.state;apply(next);setRefs([]);setPreviews({});if(editMessageId){setEditing(null);setEditDraft('');setNotice('已从编辑处重新生成，后续旧内容已替换')}
-     if(next.pending_change){setChat(true);setNotice('有一项行程修改等待你确认')}
-     if(next.last_search&&JSON.stringify(next.candidate_ids)!==JSON.stringify(v.candidate_ids)){setTab('latest');setInspector('results');setCandidates(true)}
-
+    if(e.type==='itinerary.committed')applyCommitted(e.payload.state);
+    if(e.type==='map.focus'){
+     focusResult=stateRef.current?.place_archive[e.payload.place_id]||null;
+     if(focusResult&&canNavigate()&&pageRef.current==='map')setFocus(focusResult);
     }
-    if(e.type==='map.focus'){const p=stateRef.current?.place_archive[e.payload.place_id];if(p)pick(p)}
     if(e.type==='turn.failed'){setError(e.payload.message);if(!editMessageId)setDraft(text);finish()}
     if(e.type==='turn.completed')finish();
    });
-   es.onerror=()=>{finish();if(!committed){setError('连接中断，可恢复最新会话后重试');if(!editMessageId)setDraft(text)}};
-  }catch(e){setError((e as Error).message);running.current=false;setBusy(false);setStatus('');setRecommendationPreview(null);setPendingUser('')}
+   es.onerror=()=>{
+    if(!active())return;
+    reconnecting=true;setStatus('连接中断，正在恢复本轮回复…');
+    if(es.readyState===EventSource.CLOSED){clearRecovery();void recover()}
+    else if(recoveryTimer===undefined)recoveryTimer=setTimeout(()=>{recoveryTimer=undefined;void recover()},12000);
+   };
+   if(stopRequested.current)await stop();
+  }catch(e){
+   setError((e as Error).message);turn.current='';running.current=false;
+   setBusy(false);setStatus('');setRecommendationPreview(null);setPendingUser('');
+  }
  }
- async function stop(){setRecommendationPreview(null);try{if(turn.current)await request('/turns/'+turn.current+'/cancel')}catch(e){setError((e as Error).message)}finally{stream.current?.close();running.current=false;setBusy(false);setStatus('');setPendingUser('');setPendingText('')}}
- function pick(p:Place){if(!p)return;const inMap=pageRef.current==='map';if(inspector!=='detail')inspectorReturn.current=inspector;if(inMap&&inspector!=='detail'){pageHistory.current.push('map');history.pushState({...history.state,xingjianPage:'map',xingjianInspector:'detail',xingjianFocus:p.id,xingjianSession:stateRef.current?.id,xingjianDepth:pageHistory.current.length},'')}setFocus(p);setInspector('detail');setCandidates(true);setPage('map');history.replaceState({...history.state,xingjianInspector:'detail',xingjianFocus:p.id},'')}
+ async function stop(){
+  stopRequested.current=true;setStatus('正在停止…');
+  if(!turn.current)return;
+  try{await request('/turns/'+turn.current+'/cancel')}
+  catch(e){stopRequested.current=false;setError((e as Error).message);setStatus('仍在接收本轮结果…')}
+ }
+ function pick(p:Place){if(!p)return;viewEpoch.current++;const inMap=pageRef.current==='map';if(inspector!=='detail')inspectorReturn.current=inspector;if(inMap&&inspector!=='detail'){pageHistory.current.push('map');history.pushState({...history.state,xingjianPage:'map',xingjianInspector:'detail',xingjianFocus:p.id,xingjianSession:stateRef.current?.id,xingjianDepth:pageHistory.current.length},'')}setFocus(p);setInspector('detail');setCandidates(true);setPage('map');history.replaceState({...history.state,xingjianInspector:'detail',xingjianFocus:p.id},'')}
  async function loadFocus(p:Place){
   const v=stateRef.current;if(!v)return;
   const scope=browseScope(v),generation=++focusGeneration.current;
@@ -239,7 +309,13 @@ function App(){
      {s?.messages.slice(0,busy&&editing?editing.index+1:undefined).map((m,i)=>m.kind==='day_feedback'||m.engine==='日程评价'?<ScheduleFeedback key={m.id||i} day={m.day||1} text={m.text} severity={m.severity} busy={busy} onView={()=>{switchDay(m.day||1);setPage('itinerary');setMobile('work')}}/>:<div className={'message '+m.role} key={m.id||i}><div className="message-heading"><small>{m.role==='user'?'你':'行间助手'}</small>{m.role==='user'&&m.id&&<button aria-label={'编辑消息 '+(i+1)} disabled={busy} onClick={()=>{setEditing({message:m,index:i,references:(m.references||[]).map(id=>m.reference_places?.find(p=>p.id===id)||s?.place_archive[id]).filter(Boolean) as Place[]});setEditDraft(m.text)}}><Pencil size={13}/><span>编辑</span></button>}</div>{m.references?.length&&editing?.index!==i?<div className="message-refs">{m.references.map(id=>{const p=s.place_archive[id]||m.reference_places?.find(x=>x.id===id);return <button key={id} disabled={busy||!p} onClick={()=>p&&select(p,true,true)}><MapPin size={12}/>{p?.name||'历史地点'}</button>})}</div>:null}{editing?.index===i?<div className="message-edit">{!!editing.references.length&&<div className="message-edit-refs">{editing.references.map(p=><button key={p.id} disabled={busy} aria-label={'移除引用 '+p.name} onClick={()=>setEditing(old=>old?{...old,references:old.references.filter(v=>v.id!==p.id)}:null)}><MapPin size={12}/>{p.name}<X size={12}/></button>)}</div>}<textarea aria-label="编辑消息内容" value={editDraft} disabled={busy} onChange={e=>setEditDraft(e.target.value)}/><small>保存后，这条消息之后的回复、推荐和计划变更会被替换。</small><div><button className="outline" disabled={busy} onClick={()=>{setEditing(null);setEditDraft('')}}>取消编辑</button><button className="primary" disabled={busy||!editDraft.trim()} onClick={()=>send(editDraft,editing.message.id)}>保存并重新生成</button></div></div>:<p>{m.text}</p>}<SourceLinks sources={m.sources}/>{!!m.views?.length&&<div className="message-refs result-views">{m.views.filter(v=>v.day<=s.trip_brief.days).map(v=><button className="outline" key={v.page+v.day} disabled={busy} onClick={async()=>{if(v.day!==s.active_day){await switchDay(v.day);if(stateRef.current?.active_day!==v.day)return}setPage(v.page);setMobile('work');if(v.panel==='results'){setInspector('results');setCandidates(true)}}}>第 {v.day} 天 · {v.label}<ArrowRight size={12}/></button>)}</div>}{m.attachments?.filter(a=>a.url.startsWith('/api/v1/')).map(a=><a className="chat-download" key={a.url} href={a.url}>{a.title}</a>)}</div>)}
      {pendingUser&&<div className="message user"><small>你</small><p>{pendingUser}</p></div>}
      {pendingText&&<div className="message assistant"><small>行间助手</small><p>{pendingText}</p></div>}
-     {status&&<div className="working"><span/>{status}</div>}
+     {status&&<div className="working" role="status"><span/>{status}</div>}
+     {recommendationPreview&&page!=='nearby'&&(
+      recommendationPreview.visit_recommendations?.some((group:{choices:unknown[]})=>group.choices.length)||
+      recommendationPreview.meal_suggestions?.some((group:{place_ids:string[]})=>group.place_ids.length)||
+      recommendationPreview.knowledge_recommendations?.choices.length||
+      recommendationPreview.place_comparison?.places.length
+     )?<button className="text-link" onClick={()=>{setPage('nearby');setMobile('work')}}>查看已找到的备选<ArrowRight size={12}/></button>:null}
      {proposal&&<section className="confirmation-card"><span className="eyebrow">等待你的确认</span><h3>{proposal.confirm?'确定当前行程':'行程修改提议'}</h3><p>{proposal.summary}</p><dl><dt>日期</dt><dd>{proposal.profile.date||'尚未填写'}</dd><dt>时间</dt><dd>{proposal.profile.start_time}—{proposal.profile.end_time}</dd><dt>交通</dt><dd>{transportName(proposal.profile)}</dd></dl><p className="proposal-stops">{names(proposal.stop_ids)||'清空站点'}</p><small>确认前，地图和已保存安排保持不变。</small><div><button className="primary" disabled={busy} onClick={()=>confirm()}>确认并同步</button><button disabled={busy} onClick={()=>confirm(false)}>取消修改</button></div></section>}
      <div ref={bottom}/>
     </div>

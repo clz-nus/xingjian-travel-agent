@@ -242,7 +242,7 @@ async def revise_trip(state, profile, ids, stop_settings=None, brief_patch=None,
     prune(candidate)
     from .duration_estimator import initialize_durations
     await initialize_durations(candidate)
-    candidate["plan"]=await build_plan(candidate,ids)
+    candidate["plan"]=await build_plan(candidate,ids,reuse_routes=True)
     from .meal_dependencies import refresh_meal_dependencies
     await refresh_meal_dependencies(candidate)
     def schedule_settings(value):

@@ -59,6 +59,11 @@ def test_stream_and_invalid_reference(client, monkeypatch):
     assert "turn.completed" in text
     state=client.get("/api/v1/conversations/"+s["id"]).json()
     assert len(state["messages"])==2
+    assert state["messages"][0]["turn_id"]==task["turn_id"]
+    first_event_id=text.splitlines()[0].removeprefix("id: ")
+    resumed=client.get("/api/v1/turns/"+task["turn_id"]+"/events",headers={"Last-Event-ID":first_event_id}).text
+    assert "id: "+first_event_id+"\n" not in resumed
+    assert "itinerary.committed" in resumed and "turn.completed" in resumed
     assert len(state["places"])>0
     assert client.post(f"/api/v1/conversations/{s['id']}/turns",json=body).json()["turn_id"]==task["turn_id"]
     changed={**body,"text":"different"}

@@ -10,7 +10,10 @@ def requested_page(text):
 
 def result_views(before, after):
  """Destinations supported by results produced during this turn."""
- tasks=(after.get('conversation_state') or {}).get('executed_tasks',[])
+ semantic=after.get('conversation_state') or {}
+ tasks=semantic.get('executed_tasks',[])
+ def produced(*fields):
+  return not semantic.get('agent_owned') or any(task.get(field) for task in tasks for field in fields)
  views={}
  current=after.get('active_day',1)
  limit=(after.get('trip_brief') or {}).get('days',current)
@@ -28,21 +31,33 @@ def result_views(before, after):
   if 'stop_ids' in before and old!=new:add('itinerary',day,'查看行程')
  if after.get('last_applied_transport')!=before.get('last_applied_transport') and after.get('last_applied_transport'):
   add('itinerary',after['last_applied_transport'].get('day'),'查看行程')
- if any(t.get('arrival_advice') or t.get('journey_action',{}).get('action')=='compare' for t in tasks):
-  route=after.get('arrival_options') or after.get('journey_options') or {}
-  add('transport',(route.get('placement') or {}).get('day') or (after.get('transport_request') or {}).get('day'),'查看交通')
+ for task in tasks:
+  if task.get('arrival_advice'):
+   route=after.get('arrival_options') or {}
+  elif task.get('journey_action',{}).get('action')=='compare':
+   route=after.get('journey_options') or {}
+  else:
+   continue
+  if route and route.get('available', True):
+   day=(route.get('placement') or {}).get('day') or (task.get('target_days') or [None])[0]
+   add('transport',day or (after.get('transport_request') or {}).get('day'),'查看交通')
  if after.get('pending_insertions') and after['pending_insertions']!=before.get('pending_insertions'):
   add('map',after['pending_insertions'][-1].get('day'),'选择加入位置',panel='results')
- for key,items_field in (('visit_recommendations','choices'),('meal_suggestions','place_ids')):
+ recommendation_results=(
+  ('visit_recommendations','choices',('use_search_results',)),
+  ('meal_suggestions','place_ids',('meal_requests','place_comparison')),
+ )
+ for key,items_field,task_fields in recommendation_results:
+  if not produced(*task_fields):continue
   old={g.get('id'):g for g in before.get(key,[])}
   for group in after.get(key,[]):
    if group.get(items_field) and old.get(group.get('id'))!=group:
     add('nearby',group.get('day'),'查看推荐')
  knowledge=after.get('knowledge_recommendations') or {}
- if knowledge.get('choices') and knowledge!=before.get('knowledge_recommendations'):
+ if produced('web_research') and knowledge.get('choices') and knowledge!=before.get('knowledge_recommendations'):
   add('nearby',knowledge.get('day'),'查看推荐')
  comparison=after.get('place_comparison') or {}
- if comparison and comparison!=before.get('place_comparison'):
+ if produced('meal_requests','place_comparison') and comparison and comparison!=before.get('place_comparison'):
   add('nearby',comparison.get('day'),'查看对比')
  for task in tasks:
   if task.get('focus_place_id') or task.get('refresh_weather'):
@@ -61,7 +76,13 @@ def outcome(before,after,text):
  semantic=after.get('conversation_state') or {}
  if semantic.get('agent_owned'):
   views=result_views(before,after)
-  if not views:return {}
+  if len(views)>1:
+   # Only a UI priority in this turn may select a primary view from a compound result.
+   priority=re.search(r'(?:重点(?:是|想)?|优先(?:看|查|比较)?|主要(?:想|看)?|先(?:帮我)?(?:打开|查看|看))([^，。；！？,;!?]+)',text)
+   if not priority:return {}
+   page=requested_page(priority[1])
+   views=[view for view in views if view['page']==page]
+  if len(views)!=1:return {}
   view=views[0]
   return {**view,'reason':view['label']}
  if re.search(r'午餐|晚餐|美食|餐厅|吃饭|吃的',text) and after.get('meal_suggestions')!=before.get('meal_suggestions'):return {'page':'nearby','reason':'用餐推荐已更新'}

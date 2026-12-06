@@ -48,7 +48,7 @@ def test_plan_edits_then_keeps_two_city_shortlists_and_day_links(monkeypatch):
     asyncio.run(agent.execute({"session":s,"decision":d,"text":text,"refs":[],"agent_owned":True}))
     assert {(g["day"],g["city"]) for g in s["visit_recommendations"] if g["choices"]} == {(2,"深圳"),(3,"广州")}
     assert len(s["stop_ids"]) == len(before["stop_ids"])+1
-    assert outcome(before,s,text)["day"] == 2
+    assert outcome(before,s,text) == {}
     assert {(v["page"],v["day"]) for v in result_views(before,s)} == {("itinerary",2),("nearby",2),("nearby",3)}
 
 
@@ -68,13 +68,20 @@ def test_transport_day_and_recommendation_day_remain_distinct():
     before = trip()
     s = copy.deepcopy(before)
     s["active_day"] = 1
-    s["conversation_state"] = {"agent_owned":True,"executed_tasks":[{"arrival_advice":True,"target_days":[2]}]}
+    s["conversation_state"] = {"agent_owned":True,"executed_tasks":[
+        {"arrival_advice":True,"target_days":[2]},
+        {"meal_requests":[{"kind":"lunch","day":1}],"target_days":[1]},
+    ]}
     s["transport_request"] = {"day":2}
     s["arrival_options"] = {"available":True,"placement":{"day":2}}
     s["meal_suggestions"] = [{"id":"lunch","day":1,"place_ids":["food"]}]
-    view = outcome(before,s,"第二天回程和第一天午餐")
+    assert outcome(before,s,"第二天回程和第一天午餐") == {}
+    view = outcome(before,s,"第二天回程和第一天午餐，重点看第二天的高铁")
     assert (view["page"],view["day"]) == ("transport",2)
     assert [(v["page"],v["day"]) for v in result_views(before,s)] == [("transport",2),("nearby",1)]
+
+    s["arrival_options"] = {"available":False,"message":"缺少出发地"}
+    assert [v["page"] for v in result_views(before,s)] == ["nearby"]
 
 
 def test_failed_or_read_only_explanation_stays_on_current_page():

@@ -1,10 +1,15 @@
 """Rebuild a flexible single-day timeline from persisted per-stop preferences."""
+import json
 import math
+import time
 from datetime import datetime, timedelta, date
 import copy
 from .trip_brief import assess_day
 from .providers import get_route, ProviderError
-from .journeys import timeline_route
+from .journeys import timeline_endpoints, timeline_route
+
+
+GROUND_ROUTE_MAX_AGE = 120
 
 
 def estimate_visit(place, brief=None):
@@ -30,7 +35,17 @@ def clock(value):
     return datetime.strptime(value, '%H:%M')
 
 
-async def _build_one_day(state, stop_ids=None):
+def ground_route_key(state, places, ids, index, mode):
+    if mode not in ('walking', 'driving', 'transit'):
+        return None
+    origin, target = timeline_endpoints(places, ids, index)
+    fields = ('id', 'location', 'city', 'province', 'adcode', 'virtual')
+    endpoints = [[point.get(field) for field in fields] for point in (origin, target)]
+    return json.dumps([state['mode'], state['planning_date'], mode, endpoints], ensure_ascii=False)
+
+
+async def _build_one_day(state, stop_ids=None, *, routes=None):
+    routes = routes or {}
     ids = stop_ids if stop_ids is not None else state['stop_ids']
     places = {p['id']: p for p in state['places']}
     if len(ids) != len(set(ids)) or any(i not in places for i in ids):
@@ -54,7 +69,15 @@ async def _build_one_day(state, stop_ids=None):
         if index:
             mode = preference.get('transport') or profile.get('transport', 'walking')
             try:
-                leg = await timeline_route(state,ids,index,mode,get_route)
+                key = ground_route_key(state, state.get('place_archive') or places, ids, index, mode)
+                cached = routes.get(key)
+                if cached is not None:
+                    leg = copy.deepcopy(cached)
+                else:
+                    leg = await timeline_route(state,ids,index,mode,get_route)
+                    if key is not None and not leg.get('pending'):
+                        leg.update(route_key=key, route_checked_at=time.time())
+                leg.pop('schedule_wait_minutes', None)
                 if leg.get('scheduled_departure'):
                     scheduled=clock(leg['scheduled_departure'])
                     if cursor>scheduled:raise ProviderError('当前前序安排无法赶上 '+str(leg.get('service_number') or '')+' '+leg['scheduled_departure']+' 出发的班次，请调整或重新查询。','MISSED_SERVICE')
@@ -105,7 +128,7 @@ async def _build_one_day(state, stop_ids=None):
             'warnings': list(dict.fromkeys(warnings)), 'known_cost_fen': None, 'status': 'draft',
             'transport': profile.get('transport', 'walking')}
 
-async def build_plan(state, stop_ids=None):
+async def build_plan(state, stop_ids=None, *, reuse_routes=False):
     ids=state['stop_ids'] if stop_ids is None else stop_ids
     known={p['id'] for p in state['places']}
     if len(ids)!=len(set(ids)) or any(pid not in known for pid in ids):
@@ -114,17 +137,29 @@ async def build_plan(state, stop_ids=None):
         raise ValueError('原型每次最多安排 64 个地点')
     brief=state.get('trip_brief') or {'days':1}
     settings=state.get('stop_settings',{})
+    routes = {}
+    if reuse_routes:
+        now = time.time()
+        for leg in (state.get('plan') or {}).get('legs', []):
+            checked = leg.get('route_checked_at')
+            if (leg.get('route_key') and isinstance(checked, (int, float))
+                    and 0 <= now - checked < GROUND_ROUTE_MAX_AGE
+                    and leg.get('duration_s') is not None and not leg.get('pending')):
+                routes[leg['route_key']] = leg
+    # Each day reads the same trip inputs. Timing and assessment are rebuilt from
+    # fresh stop settings, even when all its routes are reusable.
+    first_date = state['profile'].get('date')
+    start_date = date.fromisoformat(first_date) if first_date else None
     days=[]
     for number in range(1,brief['days']+1):
         daily_ids=[pid for pid in ids if (settings.get(pid,{}).get('day') or 1)==number]
-        candidate=copy.deepcopy(state)
-        candidate['stop_ids']=daily_ids
-        candidate['planning_date']=(date.fromisoformat(state['profile']['date'])+timedelta(days=number-1)).isoformat() if state['profile'].get('date') else ''
-        plan=await _build_one_day(candidate,daily_ids)
+        planning_date = (start_date + timedelta(days=number-1)).isoformat() if start_date else ''
+        candidate = {**state, 'stop_ids': daily_ids, 'planning_date': planning_date}
+        plan=await _build_one_day(candidate,daily_ids,routes=routes)
         for stop in plan['stops']:stop['day']=number
         for leg in plan['legs']:leg['day']=number
         plan['day']=number
-        plan['date']=(date.fromisoformat(state['profile']['date'])+timedelta(days=number-1)).isoformat() if state['profile'].get('date') else ''
+        plan['date']=planning_date
         # Legacy unit callers without a brief still receive the original flat plan.
         assessment_state={**state,'trip_brief':state.get('trip_brief') or __import__('backend.app.trip_brief',fromlist=['TripBrief']).TripBrief().model_dump()}
         assessment_state.setdefault('place_archive',{p['id']:p for p in state['places']})

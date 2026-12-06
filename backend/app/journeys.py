@@ -232,16 +232,22 @@ async def apply_journey(state,action):
   ids[i+1:i+1]=chain
  await revise_trip(state,state['profile'],ids,settings)
 
+def timeline_endpoints(places, ids, index):
+ a, b = places[ids[index-1]], places[ids[index]]
+ if a.get('virtual') and not b.get('virtual'):
+  from .transport_context import administrative
+  a = next((places[pid] for pid in reversed(ids[:index]) if not places[pid].get('virtual')),
+           a if administrative(a) else b)
+ return a, b
+
+
 async def timeline_route(state,ids,index,mode,route_getter=None):
  route_getter=route_getter or get_route
  places=state['place_archive'] if state.get('place_archive') else {p['id']:p for p in state['places']}
- b=places[ids[index]];a=places[ids[index-1]]
+ a,b=timeline_endpoints(places,ids,index)
  if b.get('virtual'):
   return {'duration_s':0,'distance_m':0,'points':[],'mode':'rest','source':'自由节点，原地停留','buffer_minutes':0}
- if a.get('virtual'):
-  from .transport_context import administrative
-  a=next((places[pid] for pid in reversed(ids[:index]) if not places[pid].get('virtual')),a if administrative(a) else b)
-  if a['id']==b['id']:return {'duration_s':0,'distance_m':0,'points':[],'mode':'rest','source':'开始行程','buffer_minutes':0}
+ if a['id']==b['id']:return {'duration_s':0,'distance_m':0,'points':[],'mode':'rest','source':'开始行程','buffer_minutes':0}
  journey=state.get('stop_settings',{}).get(b['id'],{}).get('journey')
  if mode in ('rail','flight'):
   if not journey or journey.get('from_id')!=a['id']:raise ProviderError('干线节点已变化，请重新比较铁路或飞机方案。','INVALID_JOURNEY')

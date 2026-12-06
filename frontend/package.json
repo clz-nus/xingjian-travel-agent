@@ -10,7 +10,7 @@
     "test:ui": "node scripts/check-ui.mjs && node scripts/check-flexible-ui.mjs && node scripts/check-lifecycle-ui.mjs && node scripts/check-api-errors.mjs",
     "test:browser": "node scripts/check-workspace-browser.mjs",
     "test:city": "node scripts/check-city-browser.mjs",
-    "test:audit": "npm run test:ui && node scripts/check-system-audit-browser.mjs && node scripts/check-workspace-browser.mjs && node scripts/check-comparison-edit-browser.mjs && node scripts/check-map-focus-browser.mjs && node scripts/check-traffic-date-browser.mjs && node scripts/check-web-research-browser.mjs && node scripts/check-feedback-browser.mjs && node scripts/check-destination-browser.mjs"
+    "test:audit": "npm run test:ui && node scripts/check-system-audit-browser.mjs && node scripts/check-workspace-browser.mjs && node scripts/check-comparison-edit-browser.mjs && node scripts/check-map-focus-browser.mjs && node scripts/check-traffic-date-browser.mjs && node scripts/check-web-research-browser.mjs && node scripts/check-feedback-browser.mjs && node scripts/check-destination-browser.mjs && node scripts/check-turn-reconnect-browser.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

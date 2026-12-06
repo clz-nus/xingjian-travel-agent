@@ -64,7 +64,8 @@ def test_transport_search_does_not_publish_stale_visit_preview(monkeypatch):
 def test_transport_outcome_wins_over_changed_old_recommendations(monkeypatch):
  s=prepared(monkeypatch);before=copy.deepcopy(s)
  s['visit_recommendations']=[{'choices':[{'place_id':'wrong'}]}]
- s['conversation_state']={'agent_owned':True,'executed_tasks':[{'arrival_advice':True}]}
+ s['arrival_options']={'available':True,'placement':{'day':2}}
+ s['conversation_state']={'agent_owned':True,'executed_tasks':[{'arrival_advice':True,'target_days':[2]}]}
  assert outcome(before,s,'不游览，直接回去')['page']=='transport'
  payload=facts({'text':'哪班动车','decision':agent.Decision()}, {'session':s,'executed_tasks':[{'arrival_advice':True}]},before)
  assert payload['visit_recommendations']==[] and payload['meal_recommendations']==[]

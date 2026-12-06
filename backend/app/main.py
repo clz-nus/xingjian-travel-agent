@@ -316,7 +316,7 @@ async def run_turn(turn,body):
             elif state.get('conversation_state',{}).get('agent_owned') and not navigation:
                 state['active_day']=min(before_workspace['active_day'],state['trip_brief']['days'])
             user_message_id=str(uuid.uuid4())
-            state["messages"] += [{"id":user_message_id,"role":"user","text":body.text,"references":refs,"reference_places":[state["place_archive"][pid] for pid in refs if pid in state["place_archive"]]},
+            state["messages"] += [{"id":user_message_id,"turn_id":turn["id"],"role":"user","text":body.text,"references":refs,"reference_places":[state["place_archive"][pid] for pid in refs if pid in state["place_archive"]]},
                                   {"id":str(uuid.uuid4()),"role":"assistant","text":result["answer"],"engine":result["engine"],"sources":result.get("web_sources",[]),"attachments":attachments,"views":views}]
             state["messages"]=state["messages"][-100:]
             state=store.save(state,body.expected_revision,checkpoint=checkpoint,message_id=user_message_id,branch_revision=branch_revision)
@@ -404,6 +404,13 @@ async def cancel(tid:str):
         raise HTTPException(404)
     if not turn["done"]:
         turn["task"].cancel()
+        # Cancellation can arrive before run_turn starts and enters its finally block.
+        try:
+            await turn["task"]
+        except asyncio.CancelledError:
+            if not turn["done"]:
+                emit(turn,"turn.failed",{"message":"已停止生成，已保存的行程保留。"})
+                turn["done"]=True
     return {"ok":True}
 
 DIST=ROOT/"frontend"/"dist"
