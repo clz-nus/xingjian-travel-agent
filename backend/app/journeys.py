@@ -36,7 +36,7 @@ async def transit_route(a,b,mode):
     if ',' in pair:points.append([float(v) for v in pair.split(',')])
  return {'duration_s':float(r['duration']),'duration_minutes':math.ceil(float(r['duration'])/60),'distance_m':float(r.get('distance') or 0),'points':points,'mode':'transit','source':'高德公共交通估算 · '+' → '.join(lines),'cost':r.get('cost'),'buffer_minutes':10}
 
-async def compare(state,from_id,to_id):
+async def compare(state,from_id,to_id,*,selectable=True):
  started=time.monotonic()
  archive=state['place_archive'];a,b=archive[from_id],archive[to_id];region=scope(a,b);results=[]
  modes=['walking','driving','transit'] if region=='city' else ['driving','rail']+(['flight'] if region=='province' else [])
@@ -166,8 +166,10 @@ async def compare(state,from_id,to_id):
    if '经济' in brief.get('styles',[]) and o.get('cost') is None:notes.append('尚无可核实的全程价格，不能据此认定最便宜')
   o['preference_score']=score
   o['option_id']=str(uuid.uuid4())
-  options_cache[o['option_id']]={'sid':state['id'],'revision':state['revision'],'from_id':from_id,'to_id':to_id,'option':copy.deepcopy(o),'created':time.monotonic()}
- while len(options_cache)>200:options_cache.pop(next(iter(options_cache)))
+  if selectable:
+   options_cache[o['option_id']]={'sid':state['id'],'revision':state['revision'],'from_id':from_id,'to_id':to_id,'option':copy.deepcopy(o),'created':time.monotonic()}
+ if selectable:
+  while len(options_cache)>200:options_cache.pop(next(iter(options_cache)))
  results.sort(key=lambda o:(not o.get('available'),-o.get('preference_score',0)))
  if planning:
   results=await rank(state,planning,results)
@@ -178,7 +180,13 @@ async def compare(state,from_id,to_id):
   if uncertain and planning:planning['recommendation_reason']='铁路和航班本轮尚未取得合适结果；不能据此认定长途驾车更好，可更换车站或稍后重查。'
  from .personalization import advice
  from .transport_choices import publish
- return publish(state,{'from_id':from_id,'to_id':to_id,'scope':region,'base_revision':state['revision'],'options':results,'ticket_query':ticket_result,'preference_advice':advice(brief),'route_planning':({k:v for k,v in planning.items() if k not in ('pairs','pools','reasons')} if planning else None)})
+ result={'from_id':from_id,'to_id':to_id,'scope':region,'base_revision':state['revision'],'options':results,'ticket_query':ticket_result,'preference_advice':advice(brief),'route_planning':({k:v for k,v in planning.items() if k not in ('pairs','pools','reasons')} if planning else None)}
+ if selectable:return publish(state,result)
+ for number, option in enumerate(results,1):
+  option.pop('option_id',None)
+  option['number']=number
+ result.pop('base_revision')
+ return result
 
 async def apply_journey(state,action):
  from .state import revise_trip

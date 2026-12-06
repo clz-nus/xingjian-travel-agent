@@ -187,7 +187,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 
 [![总体架构图，展示 React 前端、FastAPI、LangGraph Agent、模型、SQLite、业务能力及外部查询服务](docs/diagrams/system-architecture.png)](docs/diagrams/system-architecture.png)
 
-日程与聊天共用 FastAPI 接口和会话存储。需要理解自然语言时，后端调用 LangGraph；模型通过业务能力访问地图、交通和其他数据源。
+日程与聊天共用 FastAPI 接口和会话存储。LangGraph 分为意图理解、任务执行和结果整理三个节点。模型通过业务能力访问地图、交通和其他数据源。
 
 ### 一轮对话怎么运行
 
@@ -215,6 +215,42 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 | 澄清 | `ask_user` | [conversation_context.py](backend/app/conversation_context.py) 提供待办请求上下文，用户补充信息后可继续处理。 |
 
 工具定义、执行图和回复生成分别在 [native_agent.py](backend/app/native_agent.py)、[agent.py](backend/app/agent.py) 与 [conversation_reply.py](backend/app/conversation_reply.py)。未配置模型的演示模式使用 [offline_interpreter.py](backend/app/offline_interpreter.py)，适合体验基本操作。配置模型后可体验上下文理解和多工具协作。
+
+### 本地 MCP 工具
+
+支持 MCP 的客户端可通过 `stdio` 启动行间的只读工具。它和网页共用地点查询、交通比较及时间轴计算模块。预览直接处理本次传入的地点和节点，网页行程、个人设置和方案应用仍在应用内处理。
+
+| 工具 | 输入与结果 |
+| --- | --- |
+| `search_places` | 按城市和关键词返回地点候选，可将地点快照传给下面的工具。 |
+| `compare_transport` | 传入起止地点，可指定出发日期、最早时间和交通方式，返回方案、耗时和查询状态。 |
+| `preview_itinerary` | 传入按顺序排列的多日节点，可指定停留时长、日期和交通，返回各天时间轴及提示。 |
+
+在项目根目录安装可选依赖。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-mcp.txt
+```
+
+支持 `mcpServers` 配置的客户端，可按下面的格式注册。把两个路径换成你的项目路径。
+
+```json
+{
+  "mcpServers": {
+    "xingjian": {
+      "command": "C:/path/to/xingjian-travel-agent/.venv/Scripts/python.exe",
+      "args": ["-m", "backend.app.mcp_server"],
+      "env": {
+        "PYTHONPATH": "C:/path/to/xingjian-travel-agent",
+        "XINGJIAN_MCP_MODE": "demo"
+      }
+    }
+  }
+}
+```
+
+默认使用杭州演示数据。先用 `search_places` 搜「景点」，选两个地点比较交通，再把它们放进 `preview_itinerary` 的 `stops` 列表。每条元素形如 `{"place": 地点快照, "day": 1, "minutes": 60}`。要查真实地点和交通，可把 `XINGJIAN_MCP_MODE` 设置为 `live`，并按上方服务配置提供本机凭据。MCP 客户端会自行启动 `stdio` 进程。
+
 
 ### 状态、版本与 API
 

@@ -53,17 +53,23 @@ def refresh_related(s):
  if group and (group.get('context_key')!=context_key(s) or any(c['place_id'] in s['stop_ids'] for c in group.get('choices',[]))):clear_related(s)
 
 
+async def research_topic(request: ResearchRequest, preferences=None):
+ """Resolve the question and its cited evidence without reading or writing a trip."""
+ evidence=await search_web({'query':request.query,'time_range':request.time_range})
+ record={**evidence,'summary':evidence['message'],'source_ids':[],'nearby_terms':[],'day':request.day}
+ if evidence['sources']:record.update(await explain(request,evidence,preferences))
+ return record
+
+
 async def research(s,raw):
  request=ResearchRequest.model_validate(raw)
  if request.day>s['trip_brief']['days']:raise ValueError('信息查询关联的日期超出当前行程')
  # Explicit anchors must be committed locations, never unrelated city defaults or old candidates.
  if any(pid not in s['stop_ids'] for pid in request.anchor_ids):raise ValueError('周边关联地点必须来自当前行程')
  clear_related(s)
- evidence=await search_web({'query':request.query,'time_range':request.time_range})
- record={**evidence,'summary':evidence['message'],'source_ids':[],'nearby_terms':[],'day':request.day}
- if evidence['sources']:record.update(await explain(request,evidence,s.get('trip_brief',{})))
+ record=await research_topic(request,s.get('trip_brief',{}))
  s['web_research']=record
- if not evidence['sources']:return {'summary':record['summary'],'sources':[],'places':[]}
+ if not record['sources']:return {'summary':record['summary'],'sources':[],'places':[]}
  from .transport_context import administrative
  ids=request.anchor_ids or [pid for pid in s['stop_ids'] if s['stop_settings'].get(pid,{}).get('day',1)==request.day]
  anchors=[s['place_archive'][pid] for pid in ids if pid in s['place_archive'] and not s['place_archive'][pid].get('virtual') and not administrative(s['place_archive'][pid])][-3:]
@@ -90,5 +96,5 @@ async def research(s,raw):
  record['nearby_status']='matched' if choices else 'unavailable' if notes else 'none' if anchors and request.nearby else 'not_requested' if not request.nearby else 'no_itinerary_anchor'
  record['nearby_notes']=list(dict.fromkeys(notes))
  if request.nearby and anchors and not choices:record['summary']+='\n当前已选行程点周边还没有核实到相关地点，先保留介绍，不加入无关推荐。' if not notes else '\n'+notes[0]
- sources=[r for r in evidence['sources'] if r['id'] in record['source_ids']]
+ sources=[r for r in record['sources'] if r['id'] in record['source_ids']]
  return {'summary':record['summary'],'sources':sources,'places':places}
