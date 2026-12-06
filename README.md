@@ -1,26 +1,156 @@
-﻿# 行间 · 出行规划 Agent
+# 行间 · 出行规划 Agent
 
-用聊天和地图一起规划旅行。从同行人、日期、预算和兴趣出发，比较去哪玩、在哪吃、怎么走。选定的安排在地图和每日时间轴中同步，备选地点可以先留在推荐里。
+行间是一个面向自由行的交互式出行规划项目，覆盖旅行需求收集、地点探索、城市间交通比较、每日路线编辑与行程保存。前端把聊天、地图、时间轴和推荐放在同一个工作区。用户可以用自然语言提出复合需求，也可以直接操作地图和日程，两种入口都更新同一份行程状态。
 
-## 界面预览
+规划可以在探索和落实之间反复调整。景点、餐厅与交通会先以备选呈现，用户可以比较、调整条件或继续查找。选定后再放进当天路线，系统会更新地图、停留时间和后续接驳。项目可在本地运行，包含无需密钥的演示模式，也支持接入真实地图、模型和查询服务。
 
-截图取自行间的演示工作区。示例地点、行程和车次仅用于展示操作界面。
+[功能与截图](#功能与截图) · [快速启动](#快速启动) · [服务配置](#服务配置) · [技术架构](#技术架构) · [测试与开发](#测试与开发)
 
-| 地图规划与对话 | 每日行程与时间轴 |
-| --- | --- |
-| [![地图、聊天与地点列表](docs/screenshots/map.jpg)](docs/screenshots/map.jpg) | [![行程时间轴与站点](docs/screenshots/itinerary.jpg)](docs/screenshots/itinerary.jpg) |
+## 功能与截图
 
-| 周边推荐 | 交通方案 |
-| --- | --- |
-| [![按城市和偏好组织的游玩与餐饮备选](docs/screenshots/recommendations.jpg)](docs/screenshots/recommendations.jpg) | [![车次、接驳和交通方案对比](docs/screenshots/transport.jpg)](docs/screenshots/transport.jpg) |
+截图来自实际应用界面，使用合成行程、地点和票务数据。每个模块下可展开具体操作，点击截图可查看原图。
 
-| 我的空间与旅行足迹 | 手机端 |
-| --- | --- |
-| [![旅行足迹及归档统计](docs/screenshots/footprints.jpg)](docs/screenshots/footprints.jpg) | [![手机端折叠的行程推荐](docs/screenshots/mobile.jpg)](docs/screenshots/mobile.jpg) |
+### 新建计划与地点探索
+
+点「新计划」登记出发城市、目的地、日期和天数。还可填写同行人、儿童年龄、宠物、预算、步行上限、旅行目的、兴趣和饮食偏好。先填已知内容，后续可从「出行偏好」或聊天补充。
+
+地图用不同标记显示候选与已加入的地点。点选一个地点会打开名片并聚焦到该点。可以查看资料、暂存地点、加入行程，或拖进聊天框继续讨论。名片会按数据源展示地址、图片、开放时间、参考人均或攻略入口，缺失资料会标明待核实。
+
+[![聊天、候选地点和行程路线](docs/screenshots/map.jpg)](docs/screenshots/map.jpg)
+
+<details>
+<summary>行前调查</summary>
+
+首次创建计划时，可以填写出发地、目的地、天数、同行人及偏好。
+
+[![填写目的地、同行人、日期与旅行偏好](docs/screenshots/new-trip.jpg)](docs/screenshots/new-trip.jpg)
+
+</details>
+
+<details>
+<summary>地点名片</summary>
+
+从地图或候选列表打开地点名片，可以继续查看资料、加入行程或带入聊天。
+
+[![查看地点资料并决定是否加入](docs/screenshots/place-details.jpg)](docs/screenshots/place-details.jpg)
+
+</details>
+
+<details>
+<summary>手机端怎么操作</summary>
+
+手机端在底部切换模块，展开游玩或餐饮推荐后再查看具体候选。
+
+[![移动端按类别折叠推荐与餐饮内容](docs/screenshots/mobile.jpg)](docs/screenshots/mobile.jpg)
+
+</details>
+
+### 对比景点、美食与旅行资料
+
+城市探索会根据本轮目的地、主题和偏好组织游玩备选。例如「从深圳去广州玩」使用广州的搜索范围。景点优先考虑需求匹配和体验特色，结合可用的评分或知名度线索。附近用餐更看重饮食限制、预算，以及与当天实际路线的距离。
+
+在地点卡上选中两个或多个地点，可以并排比较信息。也可在聊天中要求分别查找各地点附近的午餐或晚餐，餐厅会按搜索中心分组。问到民俗、活动或特色菜时，配置了网页搜索的 Agent 能在答复中附上来源。有已选行程点、且附近查到与话题相关的地点时，再提供可选的地图结果。
+
+[![按当天游玩城市组织备选](docs/screenshots/recommendations.jpg)](docs/screenshots/recommendations.jpg)
+
+<details>
+<summary>多地点与周边用餐比较</summary>
+
+两个候选地点并排显示，沿各自中心查餐厅时会分组保留。
+
+[![对比两个地点并按中心组织用餐结果](docs/screenshots/place-comparison.jpg)](docs/screenshots/place-comparison.jpg)
+
+</details>
+
+<details>
+<summary>网页来源与话题相关地点</summary>
+
+聊天中的资料来源可以展开查看。查到相关地点时，右侧会出现可选卡片。
+
+[![在聊天中查看网页链接，在推荐页查看相关地点](docs/screenshots/web-sources.jpg)](docs/screenshots/web-sources.jpg)
+
+</details>
+
+### 编排每天的行程
+
+选定地点后可指定某天的开头或某个节点之后。已经加入的节点可以拖动，也可用「调整位置」跨天移动。打开节点可编辑建议停留时长、最早到达时间及入站交通。空白自由节点可作为休息，填入内容后也可安排自定义活动。
+
+路线包含停留、交通和缓冲时间。应用修改后，地图与时间轴会同步更新。行程负荷偏高时会有独立提示，可保留安排或考虑把游玩点移到更合适的一天。用餐和休息占日程时间，单独统计。可从日期栏打开当天预报，按天气建议调整活动。
+
+[![区分游玩节点与节点间的交通](docs/screenshots/itinerary.jpg)](docs/screenshots/itinerary.jpg)
+
+<details>
+<summary>插入自由节点</summary>
+
+在指定节点之间留出一段时间，可以自行命名，也可以留空作为休息。
+
+[![为自由活动或休息预留时间](docs/screenshots/free-node.jpg)](docs/screenshots/free-node.jpg)
+
+</details>
+
+<details>
+<summary>当天行程评价</summary>
+
+左侧独立卡片提示已修改行程的负荷，右侧仍可查看当天时间轴。
+
+[![按日期查看负荷提醒，聊天里的提示独立显示](docs/screenshots/day-feedback.jpg)](docs/screenshots/day-feedback.jpg)
+
+</details>
+
+### 比较交通并应用方案
+
+「交通安排」支持逐段比较市内交通，也能根据出发地、目的地和日期比较城际方案。动车、高铁及机场铁路接驳由 12306 MCP 查询。若出发地或目的地没有合适机场，可比较周边机场的地面接驳，或动车与机场接驳的组合。
+
+先核对方案适用日期、起止车站、发到时刻和全程耗时，再点「应用此方案」或在聊天中明确选用。车站、机场、候车及接驳会按方案写入对应行程。缺少班次、票价或余票时，界面会标明数据状态。购票由用户通过相应查询入口完成。
+
+[![城际交通卡片与班次、接驳和查询入口](docs/screenshots/transport.jpg)](docs/screenshots/transport.jpg)
+
+### 修订对话、收藏、回看与导出
+
+可用时间轴的「撤销」回退安排，也可以编辑早先的用户消息并重新生成。重新生成会以被编辑消息提交前的状态为起点，替换该消息及其后续对话与派生结果。重新发送前可以取消编辑。
+
+「我的行程」可回看已保存的行程，「收藏」可保存当前计划快照、查看旧快照或将其中的安排引入新计划。「我的」内可以查看按年份汇总的旅行足迹，维护个人偏好和聊天保留设置。行程可导出为 PDF、TXT、Markdown 或 JSON。
+
+[![在收藏库查看或引用已保存的行程](docs/screenshots/favorites.jpg)](docs/screenshots/favorites.jpg)
+
+<details>
+<summary>编辑早先的对话</summary>
+
+编辑消息时，可继续调整文本和引用，再保存并重新生成。
+
+[![编辑用户消息再重新生成对应结果](docs/screenshots/edit-message.jpg)](docs/screenshots/edit-message.jpg)
+
+</details>
+
+<details>
+<summary>选择导出格式</summary>
+
+用导出菜单选择 PDF、TXT、Markdown 或 JSON。
+
+[![PDF、TXT、Markdown 与 JSON 四种导出格式](docs/screenshots/export.jpg)](docs/screenshots/export.jpg)
+
+</details>
+
+<details>
+<summary>查看旅行足迹</summary>
+
+在「我的」中按年份查看旅行记录，省份的颜色随记录数量变化。
+
+[![按年份汇总的省级旅行足迹](docs/screenshots/footprints.jpg)](docs/screenshots/footprints.jpg)
+
+</details>
+
+### 一条复合需求示例
+
+在设置好出发城市、旅行首日和偏好后，可以试着发送：
+
+> 第一天从莆田到深圳，下午推荐几个适合陪老人慢逛的地方。第二天帮我找清淡的午饭，再比较下午回莆田的动车和自驾。景点、餐厅和车次都先留给我选。
+
+查看推荐页里的游览与用餐备选，切到交通页核对第二天的返程方向和时段。确定某一项后，可以用按钮应用，也可以在聊天中指名选用。回到行程详情即可检查它是否落在正确的日期和位置。
 
 ## 快速启动
 
-以下命令以 Windows PowerShell 为例。准备 Git、Python 3.12 或 3.13 和 Node.js 22，再克隆仓库并启动。
+以下以 Windows PowerShell 为例。准备 Git、Python 3.12 或 3.13 和 Node.js 22，并使用有仓库访问权限的 GitHub 账号。
 
 ```powershell
 git clone https://github.com/clz-nus/xingjian-travel-agent.git
@@ -28,70 +158,107 @@ Set-Location .\xingjian-travel-agent
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 npm.cmd --prefix frontend ci
-Copy-Item .env.example .env
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 ```
 
-如果装的是 Python 3.13，把第一条命令里的 `-3.12` 换成 `-3.13`。浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)。启动脚本会构建前端，并在首次启动时安装交通适配器的 Node.js 依赖。端口被其他程序占用时，可加 `-Port 8010`。
+使用 Python 3.13 时，创建虚拟环境的参数改为 `-3.13`。启动脚本会按需构建前端，并安装铁路和航班适配层的 Node.js 依赖。浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)。退出服务按 Ctrl+C，端口有冲突可在启动命令末尾加 `-Port 8010`。
 
-复现锁定的 Python 依赖环境时，可以将 `requirements.txt` 换成 `requirements.lock.txt`。Windows x64 也可在完成上述依赖安装和前端构建后运行 `.\.venv\Scripts\python.exe scripts/build_windows_portable.py` 生成便携 ZIP。解压后双击 `Start-Xingjian.cmd`，接收方可在本机配置自己的服务凭据。
-
-## 使用指南
-
-1. **新建计划**。填入目的地、日期、天数、同行人和出行偏好。计划建立后，可以继续用表单或聊天调整。
-2. **比较与选择地点**。搜索景点、餐厅或住宿，点开地图上的地点名片，也可以把地点拖进聊天框请助手比较。选中后可指定日期和前后位置。景点更看重匹配度和吸引力，用餐更看重当天路线和接驳距离。
-3. **查看每天的安排**。在时间轴调整站点、交通和停留时长，或插入休息、自由活动。确定的变化会同步到相关页面，涉及当天负荷时，聊天区会单独显示评价。
-4. **比较与应用交通**。设置行程日期后查询可用车次和航班。应用一个方案后，站点、接驳和候车时间会写入相应日期。班次和参考价格以数据源当次返回为准，订票请走官方入口。
-5. **继续修改或保存**。可以撤销行程修改、编辑较早的聊天消息后重新生成后续内容，也可以收藏、查看、引用或导出行程。导出支持 Markdown、JSON、纯文本和 PDF。
-
-有起止城市、两天以上安排时，可以试试这条复合需求：
-
-> 第一天上午从莆田到深圳，下午选几个方便老人慢逛的地方。第二天午饭想吃清淡的，然后下午返程，帮我比较动车和开车。景点和餐厅先给备选。
+如需按锁定版本安装 Python 依赖，可以使用 `requirements.lock.txt`。完成依赖安装和前端构建后，运行 `.\.venv\Scripts\python.exe scripts/build_windows_portable.py` 可生成 Windows x64 便携 ZIP。解压后双击 `Start-Xingjian.cmd` 即可运行。通过浏览器链接邀请测试者的做法见[邀请预览指南](docs/14-preview-sharing.md)。
 
 ## 服务配置
 
-首次启动可直接体验演示模式。真实地图、模型和联网查询按需配置。密钥可通过本地配置文件或进程环境提供，优先级依次为 `.env.local`、进程环境、`.env`。也可在网页的「我的」里打开模型与 API 设置，填写界面支持的配置项。
+默认可用演示模式。真实地图、模型和联网服务按需启用。后端配置优先级为 `.env.local`、进程环境、`.env`。修改 `.env` 后重启服务。网页入口「我的 → 记忆与设置 → 模型与 API」可填写界面支持的项目，保存到本机的 `.env.local`。
 
-| 用途 | 配置 |
+| 用途 | 配置和数据源 |
 | --- | --- |
-| 对话与规划 | `OPENAI_API_KEY`，默认 `LLM_MODEL=gpt-4.1-mini`。使用兼容服务时可设置 `LLM_BASE_URL`。 |
-| 真实地图、地点与路线 | `DATA_MODE=live`，配置 `AMAP_WEB_SERVICE_KEY`、`AMAP_JS_API_KEY`，并按高德应用配置填写 `AMAP_JS_SECURITY_CODE` 或安全代理 `AMAP_JS_SERVICE_HOST`。 |
-| 天气 | 按行程日期和地点通过 Open-Meteo 查询天气。 |
-| 动车和高铁 | 默认启用 `RAIL_MCP_ENABLED=true`，通过本地只读 `12306-mcp` 查询，机场组合方案中的铁路接驳也走同一适配器。 |
-| 航班 | 按需设置 `FLYAI_ENABLED=true` 和 `FLYAI_API_KEY`，或配置模板里的飞常准试用服务。没有核实班次时展示路线估算。 |
-| 网页搜索 | `WEB_SEARCH_PROVIDER=tavily` 和 `TAVILY_API_KEY`。也可使用启用 JSON 输出的自建 SearXNG，设置 `WEB_SEARCH_PROVIDER=searxng` 和 `SEARXNG_BASE_URL`。 |
+| 对话与规划 | `OPENAI_API_KEY`，默认模型 GPT-4.1 mini，通过 `LLM_MODEL` 指定。使用支持工具调用的兼容服务时可设置 `LLM_BASE_URL`。 |
+| 地图、地点与路线 | `DATA_MODE=live`。`AMAP_WEB_SERVICE_KEY` 用于服务端地点和路线查询，`AMAP_JS_API_KEY` 用于网页地图。按高德应用配置填写 `AMAP_JS_SECURITY_CODE` 或 `AMAP_JS_SERVICE_HOST`。 |
+| 天气 | Open-Meteo。按行程日期和适用地点请求预报。 |
+| 铁路 | `RAIL_MCP_ENABLED=true`，默认启用。本地 12306 MCP 提供只读车次查询，也用于航班组合方案中的铁路接驳。 |
+| 航班 | `FLYAI_ENABLED=true` 与 `FLYAI_API_KEY`。也可按模板配置飞常准试用。班次不可用时按方案展示明确标注的估算。 |
+| 网页资料 | `WEB_SEARCH_PROVIDER=tavily` 与 `TAVILY_API_KEY`。自建 SearXNG 可设 `WEB_SEARCH_PROVIDER=searxng` 和 `SEARXNG_BASE_URL`，服务需提供 JSON 结果。 |
 
-完整变量见 [.env.example](.env.example)。本地 SQLite 数据默认位于 `data/`。不要把配置文件、SQLite 数据或本地邀请链接提交到仓库。测试人员可在各自电脑运行便携包，也可按[邀请预览指南](docs/14-preview-sharing.md)临时共享。
+配置项见 [.env.example](.env.example)，SQLite 数据默认位于项目的 `data/` 目录。分享代码或便携包时，请将本机密钥、行程数据库和个人配置留在本地。
 
 ## 技术架构
 
 ```mermaid
 flowchart LR
-    UI[React + TypeScript] <-->|REST / SSE| API[FastAPI]
-    API <--> Agent[LangGraph 对话与任务编排]
-    Agent <--> LLM[OpenAI 或兼容模型]
-    Agent --> Plan[约束校验与行程计算]
-    Agent --> Tools[地图、铁路、航班、天气、网页搜索]
-    Plan --> State[SQLite 会话、计划与版本]
-    API <--> State
+    UI["React / TypeScript<br/>聊天、地图、时间轴、推荐"]
+    API["FastAPI<br/>REST 与 SSE"]
+    GRAPH["LangGraph<br/>understand → execute"]
+    LLM["OpenAI 兼容模型<br/>原生工具调用与回复归纳"]
+    CAP["业务能力模块<br/>推荐、交通、资料查询、行程编辑"]
+    DATA["地图、12306 MCP、航班<br/>Open-Meteo、Tavily / SearXNG"]
+    STORE[("SQLite<br/>会话、版本、收藏与个人设置")]
+    UI <-->|"请求与状态更新"| API
+    API --> GRAPH
+    GRAPH <--> LLM
+    GRAPH --> CAP
+    CAP --> DATA
+    API <--> STORE
 ```
 
-- **编排**。模型结合行程偏好、历史上下文和当前选中对象拆解需求。工具结果经过日期、城市、终端和位置检查，然后生成可比较的候选或更新已确认的行程。
-- **计划与状态**。时间轴按停留、交通及缓冲时间计算。会话修订和状态事件驱动视图同步，建议和已选安排可以在界面上明确区分。
-- **适配器**。后端负责外部查询与凭据。铁路和航班各有数据来源，班次或票价缺失时会标明状态。网页搜索会把出处随解释一起展示。
+### 一轮对话怎么运行
 
-| 目录 | 内容 |
+```mermaid
+flowchart TD
+    INPUT["提交消息、地点引用和当前会话版本"]
+    CONTEXT["加载当前行程、偏好、有效候选与待补充问题"]
+    TOOLS["understand<br/>模型选择带类型的工具，复杂请求按需复核"]
+    CHECK{"参数、日期、地点<br/>和修改授权能否通过校验？"}
+    REPAIR["必要时修正调用或向用户补问"]
+    RUN["execute<br/>按依赖执行查询与已获授权的修改"]
+    FACTS["核对数据源，整理候选或重算已选行程"]
+    SAVE["汇总答复并保存会话版本"]
+    SYNC["通过 SSE 同步数据、地图焦点与页面入口"]
+    INPUT --> CONTEXT --> TOOLS --> CHECK
+    CHECK -->|"通过"| RUN --> FACTS --> SAVE --> SYNC
+    CHECK -->|"需修正或澄清"| REPAIR
+    REPAIR -->|"可修正"| TOOLS
+    REPAIR -->|"需用户补充"| SAVE
+```
+
+1. **建立上下文。** FastAPI 读取当前会话版本，解析地图引用，再把已填偏好、各日已选节点、当前交通段、可见候选和未完成的追问交给模型。补充一句「12 月 8 日」时，待办上下文允许继续上次的查询。
+2. **编译意图。** `understand` 由模型输出原生函数调用。后端把旅行日序、相对日期、指定日期和时段解析为任务参数。复合请求按需复核覆盖情况。地点指代无法绑定时补问，含糊的讨论保持为只读操作。
+3. **执行与校验。** `execute` 使用经过校验的任务及依赖。比如「多玩一天、返程延到第三天、先查动车」先扩展计划和更新返程意向，再按第三天查询。新车次保留为候选。已知子任务失败时回退该步的暂存状态，独立任务可继续。
+4. **归纳和同步。** 回复依据可用的查询结果及已完成的变更组织。推荐可提前通过 SSE 刷新。正式提交一轮结果后，前端以同一会话快照更新各页面，并根据本轮实际产出的结果切到相应视图。
+
+### Skills 与模型工具
+
+这里的 Skill 指应用内的业务能力模块。模型通过 native_agent.py 注册的函数工具表达意图，Python 实现负责参数校验、数据查询与写入。应用通过这些模块复用搜索、比较和写入逻辑。
+
+| 能力 | 模型工具 | 代码与结果 |
+| --- | --- | --- |
+| 游玩探索 | `find_places`、`plan_visits` | [recommendation_scope.py](backend/app/recommendation_scope.py)、[recommendations.py](backend/app/recommendations.py) 按城市、时段和地点相关性生成候选，过滤过期结果。 |
+| 美食与多地点比较 | `food`、`compare_places` | [place_comparison.py](backend/app/place_comparison.py)、[meal_dependencies.py](backend/app/meal_dependencies.py) 保留各用餐中心及对应地点，日程变化后判断哪些结果需要刷新。 |
+| 旅行知识查询 | `search_web` | [web_search.py](backend/app/web_search.py)、[travel_research.py](backend/app/travel_research.py) 返回网页来源，可在已选节点附近核实与话题相关的地点。 |
+| 交通编排 | `compare_transport`、`update_transport`、`apply_transport` | [transport_planner.py](backend/app/transport_planner.py)、[airport_connections.py](backend/app/airport_connections.py)、[rail_mcp.py](backend/app/rail_mcp.py) 生成和验证站点组合，查询班次，应用时插入交通链。 |
+| 行程变更 | `revise_itinerary`、`edit_nodes`、`add_free_node`、`schedule_place`、`choose_place` | [itinerary_revision.py](backend/app/itinerary_revision.py)、[stop_placement.py](backend/app/stop_placement.py)、[planning.py](backend/app/planning.py) 处理日程结构、节点位置和时间重算。 |
+| 偏好与行程管理 | `update_profile`、`update_preferences`、`manage_trip` | [trip_brief.py](backend/app/trip_brief.py)、[workspace.py](backend/app/workspace.py)、[rich_exports.py](backend/app/rich_exports.py) 提供偏好更新、行程管理和导出。 |
+| 澄清 | `ask_user` | [conversation_context.py](backend/app/conversation_context.py) 提供待办请求上下文，用户补充信息后可继续处理。 |
+
+工具定义、执行图和回复生成分别在 [native_agent.py](backend/app/native_agent.py)、[agent.py](backend/app/agent.py) 与 [conversation_reply.py](backend/app/conversation_reply.py)。未配置模型的演示模式使用 [offline_interpreter.py](backend/app/offline_interpreter.py)，适合体验基本操作。配置模型后可体验上下文理解和多工具协作。
+
+### 状态、版本与 API
+
+- **状态层。** 行程配置、已选节点、各日时间轴、候选推荐和聊天记录保存在会话内。地点浏览上下文承载临时结果。收藏作为快照保存。聊天编辑通过检查点恢复到旧消息之前，再走一遍当前编排，并清理被替换分支派生的状态。
+- **写入与回退。** 写请求携带 `expected_revision`，后端按会话串行处理并检查版本。聊天请求还携带 `client_request_id`，以便识别同一轮的重复提交。撤销安排和编辑消息各有自己的恢复入口。
+- **API 与 SSE。** `POST /api/v1/conversations/{id}/turns` 创建聊天轮次，`GET /api/v1/turns/{id}/events` 订阅结果。`recommendations.preview` 提供预览，`itinerary.committed` 下发已保存的会话，`map.focus` 和 `workspace.navigate` 更新焦点与视图。
+
+进一步参考[架构设计](docs/02-architecture.md)、[多方式交通](docs/07-multimodal-transport.md)、[网页搜索](docs/09-web-search.md)、[行程保存与恢复](docs/13-trip-lifecycle.md)及[事件示例](contracts/stream-events.example.json)。
+
+## 测试与开发
+
+| 路径 | 内容 |
 | --- | --- |
-| `frontend/` | Vite 前端，地图、对话、时间轴与响应式工作区 |
-| `backend/app/` | FastAPI 路由、Agent、规划计算、数据源适配和存储 |
-| `services/` | 铁路与航班的 Node.js 依赖和适配入口 |
-| `contracts/` | 规划数据契约 |
-| `tests/`、`frontend/scripts/` | 后端回归与前端界面检查 |
-| `scripts/` | 本地启动、回归探针、预览分享与 Windows 便携包构建 |
-
-更多设计细节见[架构设计](docs/02-architecture.md)、[交通方案](docs/07-multimodal-transport.md)、[网页搜索](docs/09-web-search.md)与[行程保存和恢复](docs/13-trip-lifecycle.md)。
-
-## 测试
+| `frontend/` | Vite、React、TypeScript 界面与浏览器回归夹具 |
+| `backend/app/` | FastAPI、LangGraph、业务能力模块、服务适配与存储 |
+| `services/` | 12306 MCP 与 FlyAI 的 Node.js 依赖和适配入口 |
+| `contracts/` | 请求和流式事件示例 |
+| `tests/` | 后端回归测试 |
+| `scripts/` | 启动、排查、临时预览与 Windows 便携构建 |
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
@@ -99,4 +266,4 @@ npm.cmd --prefix frontend run build
 npm.cmd --prefix frontend run test:ui
 ```
 
-完整浏览器回归使用 Playwright。首次在 `frontend/` 运行 `npx.cmd playwright install chromium`，保持 8000 端口的本地服务运行，再执行 `npm.cmd --prefix frontend run test:audit`。浏览器用例的演示夹具随仓库提供。也可设置 `PLAYWRIGHT_CHROME_PATH` 使用本机已安装的 Chrome。
+完整浏览器回归使用 Playwright。首次在 `frontend/` 运行 `npx.cmd playwright install chromium`，保持 8000 端口有本地服务后，回到项目根目录执行 `npm.cmd --prefix frontend run test:audit`。也可设置 `PLAYWRIGHT_CHROME_PATH` 使用本机 Chrome。浏览器回归通过合成数据验证跨页跳转、移动端折叠、历史消息编辑、地点对比和查询状态。
