@@ -183,51 +183,26 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 
 ## 技术架构
 
-```mermaid
-flowchart LR
-    UI["React / TypeScript<br/>聊天、地图、时间轴、推荐"]
-    API["FastAPI<br/>REST 与 SSE"]
-    GRAPH["LangGraph<br/>understand → execute"]
-    LLM["OpenAI 兼容模型<br/>原生工具调用与回复归纳"]
-    CAP["业务能力模块<br/>推荐、交通、资料查询、行程编辑"]
-    DATA["地图、12306 MCP、航班<br/>Open-Meteo、Tavily / SearXNG"]
-    STORE[("SQLite<br/>会话、版本、收藏与个人设置")]
-    UI <-->|"请求与状态更新"| API
-    API --> GRAPH
-    GRAPH <--> LLM
-    GRAPH --> CAP
-    CAP --> DATA
-    API <--> STORE
-```
+### 总体架构
+
+[![总体架构图，展示 React 前端、FastAPI、LangGraph Agent、模型、SQLite、业务能力及外部查询服务](docs/diagrams/system-architecture.png)](docs/diagrams/system-architecture.png)
+
+日程与聊天共用 FastAPI 接口和会话存储。需要理解自然语言时，后端调用 LangGraph；模型通过业务能力访问地图、交通和其他数据源。
 
 ### 一轮对话怎么运行
 
-```mermaid
-flowchart TD
-    INPUT["提交消息、地点引用和当前会话版本"]
-    CONTEXT["加载当前行程、偏好、有效候选与待补充问题"]
-    TOOLS["understand<br/>模型选择带类型的工具，复杂请求按需复核"]
-    CHECK{"参数、日期、地点<br/>和修改授权能否通过校验？"}
-    REPAIR["必要时修正调用或向用户补问"]
-    RUN["execute<br/>按依赖执行查询与已获授权的修改"]
-    FACTS["核对数据源，整理候选或重算已选行程"]
-    SAVE["汇总答复并保存会话版本"]
-    SYNC["通过 SSE 同步数据、地图焦点与页面入口"]
-    INPUT --> CONTEXT --> TOOLS --> CHECK
-    CHECK -->|"通过"| RUN --> FACTS --> SAVE --> SYNC
-    CHECK -->|"需修正或澄清"| REPAIR
-    REPAIR -->|"可修正"| TOOLS
-    REPAIR -->|"需用户补充"| SAVE
-```
+[![Agent 两栏工作流，左栏理解与校验，右栏执行、保存与同步](docs/diagrams/agent-workflow.png)](docs/diagrams/agent-workflow.png)
+
+左栏从输入走到参数校验，通过后转入右栏。遇到可修正的调用，后端会带着校验结果重试；仍缺少必要信息时，在对话中补问。
 
 1. **建立上下文。** FastAPI 读取当前会话版本，解析地图引用，再把已填偏好、各日已选节点、当前交通段、可见候选和未完成的追问交给模型。补充一句「12 月 8 日」时，待办上下文允许继续上次的查询。
 2. **编译意图。** `understand` 由模型输出原生函数调用。后端把旅行日序、相对日期、指定日期和时段解析为任务参数。复合请求按需复核覆盖情况。地点指代无法绑定时补问，含糊的讨论保持为只读操作。
 3. **执行与校验。** `execute` 使用经过校验的任务及依赖。比如「多玩一天、返程延到第三天、先查动车」先扩展计划和更新返程意向，再按第三天查询。新车次保留为候选。已知子任务失败时回退该步的暂存状态，独立任务可继续。
 4. **归纳和同步。** 回复依据可用的查询结果及已完成的变更组织。推荐可提前通过 SSE 刷新。正式提交一轮结果后，前端以同一会话快照更新各页面，并根据本轮实际产出的结果切到相应视图。
 
-### Skills 与模型工具
+### 业务能力与模型工具
 
-这里的 Skill 指应用内的业务能力模块。模型通过 native_agent.py 注册的函数工具表达意图，Python 实现负责参数校验、数据查询与写入。应用通过这些模块复用搜索、比较和写入逻辑。
+模型使用已注册的函数工具表达意图，业务模块负责校验参数、查询数据和更新行程状态。
 
 | 能力 | 模型工具 | 代码与结果 |
 | --- | --- | --- |
